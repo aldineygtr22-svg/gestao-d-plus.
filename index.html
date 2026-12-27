@@ -1,0 +1,1941 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestão D+ · Santana - AP</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" onerror="window._leafletFailed = true"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+                    colors: {
+                        canvas: '#F6F8F7',
+                        surface: '#FFFFFF',
+                        line: '#DCE5E0',
+                        forest: {
+                            50: '#ECFDF5',
+                            100: '#D1FAE5',
+                            600: '#15803D',
+                            700: '#166534',
+                            800: '#14532D',
+                            900: '#0B3B24'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body { background-color: #F6F8F7; color: #0F241A; }
+        .tabular-nums { font-variant-numeric: tabular-nums; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-thumb { background: #C6D5CD; border-radius: 9999px; }
+        #santana-map { height: 470px; width: 100%; z-index: 1; }
+        .leaflet-tooltip.bairro-label {
+            background: rgba(20, 83, 45, 0.94);
+            color: #FFFFFF;
+            border: 0;
+            border-radius: 6px;
+            padding: 2px 7px;
+            font-size: 10px;
+            font-weight: 600;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+        }
+        .leaflet-tooltip.bairro-label::before { display: none; }
+        @media print {
+            .no-print { display: none !important; }
+            body { background: #FFFFFF; }
+        }
+        #login-screen { visibility: hidden; }
+        #login-screen::before { content: "Carregando… confira sua internet."; visibility: visible; }
+    </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-forest-100 selection:text-forest-900">
+
+    <!-- TELA DE LOGIN (SEMPRE VISÍVEL DE IMEDIATO) -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-canvas">
+        <div class="w-full max-w-md bg-surface border border-line rounded-2xl p-7 space-y-5">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-forest-800 text-white flex items-center justify-center font-extrabold text-lg">D+</div>
+                    <div>
+                        <h1 class="text-xl font-extrabold tracking-tight text-forest-900">Gestão D+</h1>
+                        <p class="text-xs text-slate-500">Gestão Política · Santana - AP</p>
+                    </div>
+                </div>
+                <span id="login-sync-badge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-forest-50 text-forest-800 border border-line">Modo Local</span>
+            </div>
+
+            <form id="login-form" class="space-y-3.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha de Acesso</label>
+                    <div class="relative">
+                        <input type="password" id="login-access-password" placeholder="Digite 1234 (ou admin123)"
+                            class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-line bg-canvas text-sm focus:bg-white focus:outline-none focus:border-forest-600">
+                        <button type="button" onclick="toggleInputVisibility('login-access-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-forest-800">
+                            <i class="ph ph-eye text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha Principal (Opcional no Login · Admin Geral)</label>
+                    <div class="relative">
+                        <input type="password" id="login-master-password" placeholder="Opcional · padrão admin123"
+                            class="w-full px-3.5 py-2.5 pr-10 rounded-xl border border-line bg-canvas text-sm focus:bg-white focus:outline-none focus:border-forest-600">
+                        <button type="button" onclick="toggleInputVisibility('login-master-password', this)" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-forest-800">
+                            <i class="ph ph-eye text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-500">Padrões: Acesso <span class="font-mono text-forest-800 font-semibold">1234</span> · Principal <span class="font-mono text-forest-800 font-semibold">admin123</span></p>
+
+                <p id="login-error" class="hidden text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2"></p>
+
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold transition">
+                    Entrar na Plataforma
+                </button>
+            </form>
+
+            <div class="pt-3 border-t border-line flex flex-col sm:flex-row gap-2">
+                <button type="button" onclick="quickLoginAdmin()" class="flex-1 py-2 px-3 rounded-xl bg-forest-50 hover:bg-forest-100 text-forest-900 border border-line text-xs font-semibold transition">
+                    Entrar como Admin (Rápido / Local)
+                </button>
+                <button type="button" onclick="resetSessionAndPasswords()" class="py-2 px-3 rounded-xl border border-line text-slate-600 hover:bg-canvas text-xs font-medium transition">
+                    Limpar Sessão / Resetar Senhas
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- APLICAÇÃO PRINCIPAL -->
+    <div id="app-shell" class="hidden min-h-screen flex">
+        <div id="sidebar-backdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-slate-900/30 z-30 hidden lg:hidden no-print"></div>
+
+        <!-- Rail Lateral -->
+        <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-60 bg-surface border-r border-line flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200 no-print">
+            <div class="h-16 px-5 border-b border-line flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-8 h-8 rounded-lg bg-forest-800 text-white flex items-center justify-center font-extrabold text-sm">D+</div>
+                    <div class="leading-tight">
+                        <p class="text-sm font-extrabold text-forest-900">Gestão D+</p>
+                        <p class="text-[11px] text-slate-500">Santana - AP</p>
+                    </div>
+                </div>
+                <button onclick="toggleSidebar(false)" class="lg:hidden text-slate-400 hover:text-slate-700">
+                    <i class="ph ph-x text-lg"></i>
+                </button>
+            </div>
+
+            <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+                <button data-tab="painel" onclick="switchTab('painel')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-squares-four text-lg"></i><span>Painel</span>
+                </button>
+                <button data-tab="zonas" onclick="switchTab('zonas')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-semibold bg-forest-50 text-forest-900 transition">
+                    <i class="ph ph-map-trifold text-lg"></i><span>Zonas e Bairros</span>
+                </button>
+                <button data-tab="mapa" onclick="switchTab('mapa')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-map-pin-area text-lg"></i><span>Mapa Santana</span>
+                </button>
+                <button data-tab="liderancas" onclick="switchTab('liderancas')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-user-list text-lg"></i><span>Lideranças</span>
+                </button>
+                <button data-tab="liderados" onclick="switchTab('liderados')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-users text-lg"></i><span>Liderados</span>
+                </button>
+                <button data-tab="cadastros" onclick="switchTab('cadastros')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-user-plus text-lg"></i><span>Cadastros</span>
+                </button>
+                <button data-tab="seguranca" onclick="switchTab('seguranca')" class="nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900 transition">
+                    <i class="ph ph-shield-check text-lg"></i><span>Segurança</span>
+                </button>
+            </nav>
+
+            <div class="p-3 border-t border-line space-y-2">
+                <div class="flex items-center justify-between px-2 py-1 text-[11px] text-slate-500">
+                    <span class="flex items-center gap-1.5">
+                        <span id="sync-dot" class="w-2 h-2 rounded-full bg-forest-600"></span>
+                        <span id="sync-label">Modo Local</span>
+                    </span>
+                    <button onclick="switchTab('seguranca')" class="text-forest-800 hover:underline font-semibold">Senha</button>
+                </div>
+                <button onclick="exportPdfReport()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold transition">
+                    <i class="ph ph-file-pdf text-base"></i><span>Baixar PDF</span>
+                </button>
+                <button onclick="logout()" class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-line text-slate-600 hover:bg-canvas text-xs font-medium transition">
+                    <i class="ph ph-sign-out"></i><span>Sair</span>
+                </button>
+            </div>
+        </aside>
+
+        <!-- Área Principal -->
+        <div class="flex-1 min-w-0 flex flex-col">
+            <header class="sticky top-0 z-20 h-16 bg-surface/95 backdrop-blur border-b border-line px-4 lg:px-7 flex items-center justify-between gap-4 no-print">
+                <div class="flex items-center gap-3 min-w-0">
+                    <button onclick="toggleSidebar(true)" class="lg:hidden p-2 rounded-lg border border-line text-slate-700">
+                        <i class="ph ph-list text-lg"></i>
+                    </button>
+                    <h2 id="header-title" class="text-base font-bold text-forest-900 truncate">Zonas e Bairros</h2>
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <div class="relative hidden sm:block">
+                        <i class="ph ph-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                        <input type="text" id="global-search" oninput="renderAll()" placeholder="Buscar nome, título, bairro..."
+                            class="w-64 pl-9 pr-3 py-1.5 rounded-xl border border-line bg-canvas text-xs focus:bg-white focus:outline-none focus:border-forest-600">
+                    </div>
+                    <button id="admin-mode-btn" onclick="toggleAdminMode()" class="px-3 py-1.5 rounded-xl border border-line text-xs font-semibold text-slate-700 hover:bg-forest-50 transition">
+                        Operador
+                    </button>
+                </div>
+            </header>
+
+            <main class="flex-1 p-4 lg:p-7 max-w-[1380px] w-full mx-auto space-y-6">
+
+                <!-- 1. PAINEL -->
+                <section id="tab-painel" class="tab-view hidden space-y-6">
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="bg-surface border border-line rounded-2xl p-5">
+                            <p class="text-xs font-medium text-slate-500">Zonas Ativas</p>
+                            <p class="text-2xl font-extrabold text-forest-900 mt-1 tabular-nums">4</p>
+                        </div>
+                        <div class="bg-surface border border-line rounded-2xl p-5">
+                            <p class="text-xs font-medium text-slate-500">Bairros</p>
+                            <p id="kpi-bairros" class="text-2xl font-extrabold text-forest-900 mt-1 tabular-nums">0</p>
+                        </div>
+                        <div class="bg-surface border border-line rounded-2xl p-5">
+                            <p class="text-xs font-medium text-slate-500">Lideranças</p>
+                            <p id="kpi-liderancas" class="text-2xl font-extrabold text-forest-900 mt-1 tabular-nums">0</p>
+                        </div>
+                        <div class="bg-surface border border-line rounded-2xl p-5">
+                            <p class="text-xs font-medium text-slate-500">Liderados</p>
+                            <p id="kpi-liderados" class="text-2xl font-extrabold text-forest-900 mt-1 tabular-nums">0</p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-sm font-bold text-forest-900">Resumo por Zona</h3>
+                                <button onclick="switchTab('mapa')" class="text-xs font-semibold text-forest-700 hover:underline">Ver no Mapa</button>
+                            </div>
+                            <div id="painel-zonas" class="divide-y divide-line"></div>
+                        </div>
+
+                        <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
+                            <h3 class="text-sm font-bold text-forest-900">Alertas de Duplicidade</h3>
+                            <div id="painel-duplicidades" class="space-y-2 max-h-72 overflow-y-auto"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 2. ZONAS E BAIRROS (3 COLUNAS) -->
+                <section id="tab-zonas" class="tab-view space-y-4">
+                    <div class="bg-surface border border-line rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-1.5" id="zona-tabs"></div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="switchTab('mapa')" class="px-3 py-1.5 rounded-xl border border-line text-xs font-semibold text-slate-700 hover:bg-forest-50 transition">
+                                Mapa Santana
+                            </button>
+                            <button onclick="openLiderancaModal(state.selectedBairro, state.selectedZona)" class="px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold transition">
+                                + Nova Liderança
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        <div class="lg:col-span-3 bg-surface border border-line rounded-2xl overflow-hidden">
+                            <div class="px-4 py-3 border-b border-line flex items-center justify-between">
+                                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">1. Bairros</span>
+                                <span id="zona-bairro-count" class="text-xs text-slate-400 tabular-nums">0</span>
+                            </div>
+                            <div id="zonas-bairro-list" class="divide-y divide-line max-h-[560px] overflow-y-auto"></div>
+                        </div>
+
+                        <div class="lg:col-span-4 bg-surface border border-line rounded-2xl overflow-hidden">
+                            <div class="px-4 py-3 border-b border-line flex items-center justify-between">
+                                <span id="zona-liderancas-title" class="text-xs font-bold uppercase tracking-wider text-slate-500">2. Lideranças</span>
+                                <button onclick="openLiderancaModal(state.selectedBairro, state.selectedZona)" class="text-xs font-semibold text-forest-700 hover:underline">+ Adicionar</button>
+                            </div>
+                            <div id="zonas-liderancas-list" class="divide-y divide-line max-h-[560px] overflow-y-auto"></div>
+                        </div>
+
+                        <div class="lg:col-span-5 bg-surface border border-line rounded-2xl overflow-hidden">
+                            <div class="px-4 py-3 border-b border-line flex items-center justify-between gap-2">
+                                <span id="zona-liderados-title" class="text-xs font-bold uppercase tracking-wider text-slate-500 truncate">3. Liderados</span>
+                                <button id="btn-add-liderado-col" onclick="openLideradoModal(state.selectedLidId)" class="text-xs font-semibold text-forest-700 hover:underline shrink-0">+ Novo Liderado</button>
+                            </div>
+                            <div id="zonas-liderados-list" class="p-4 space-y-2.5 max-h-[560px] overflow-y-auto"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 3. MAPA SANTANA - AP -->
+                <section id="tab-mapa" class="tab-view hidden space-y-4">
+                    <div class="bg-surface border border-line rounded-2xl px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button data-mz="Todas" onclick="setMapZona('Todas')" class="mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-forest-800 text-white">Todas</button>
+                            <button data-mz="Norte" onclick="setMapZona('Norte')" class="mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-line text-slate-700 hover:bg-forest-50">Norte</button>
+                            <button data-mz="Sul" onclick="setMapZona('Sul')" class="mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-line text-slate-700 hover:bg-forest-50">Sul</button>
+                            <button data-mz="Leste" onclick="setMapZona('Leste')" class="mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-line text-slate-700 hover:bg-forest-50">Leste</button>
+                            <button data-mz="Oeste" onclick="setMapZona('Oeste')" class="mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold border border-line text-slate-700 hover:bg-forest-50">Oeste</button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input type="text" id="map-search" oninput="renderMapOverlays()" placeholder="Filtrar bairro..."
+                                class="px-3 py-1.5 rounded-xl border border-line bg-canvas text-xs w-40 focus:bg-white focus:outline-none focus:border-forest-600">
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-line text-xs text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="map-show-polys" checked onchange="renderMapOverlays()" class="accent-forest-700">
+                                <span>Polígonos</span>
+                            </label>
+                            <label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-line text-xs text-slate-700 cursor-pointer">
+                                <input type="checkbox" id="map-show-labels" checked onchange="renderMapOverlays()" class="accent-forest-700">
+                                <span>Rótulos</span>
+                            </label>
+                            <button onclick="resetMapView()" class="px-2.5 py-1.5 rounded-xl border border-line text-xs font-semibold text-forest-900 hover:bg-forest-50">Centralizar</button>
+                            <button onclick="recalibrateMapCoords()" class="px-2.5 py-1.5 rounded-xl border border-line text-xs font-semibold text-forest-800 hover:bg-forest-50">Recalibrar</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                        <div class="lg:col-span-8 bg-surface border border-line rounded-2xl overflow-hidden">
+                            <div id="santana-map"></div>
+                            <div id="santana-map-fallback" class="hidden p-4">
+                                <svg id="santana-svg-map" viewBox="0 0 640 420" class="w-full h-auto rounded-xl border border-line bg-forest-50/40"></svg>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-4 space-y-4">
+                            <div class="bg-surface border border-line rounded-2xl p-5 space-y-3">
+                                <div class="flex items-start justify-between gap-2">
+                                    <div>
+                                        <p id="map-sel-zona" class="text-[11px] font-bold uppercase tracking-wider text-forest-700">Zona Leste</p>
+                                        <h3 id="map-sel-nome" class="text-base font-extrabold text-forest-900">Central</h3>
+                                    </div>
+                                    <button onclick="openSelectedMapBairro()" class="px-3 py-1.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold shrink-0">
+                                        Abrir Bairro
+                                    </button>
+                                </div>
+                                <div class="grid grid-cols-2 gap-2.5">
+                                    <div class="p-3 rounded-xl bg-canvas border border-line">
+                                        <p class="text-[11px] text-slate-500">Lideranças</p>
+                                        <p id="map-sel-lids" class="text-lg font-extrabold text-forest-900 tabular-nums">0</p>
+                                    </div>
+                                    <div class="p-3 rounded-xl bg-canvas border border-line">
+                                        <p class="text-[11px] text-slate-500">Liderados</p>
+                                        <p id="map-sel-ldos" class="text-lg font-extrabold text-forest-900 tabular-nums">0</p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-surface border border-line rounded-2xl p-4 space-y-2 max-h-80 overflow-y-auto">
+                                <p class="text-xs font-bold uppercase tracking-wider text-slate-500 px-1">Bairros · Santana - AP</p>
+                                <div id="map-bairro-list" class="divide-y divide-line"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- 4. LIDERANÇAS -->
+                <section id="tab-liderancas" class="tab-view hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-forest-900">Todas as Lideranças</h3>
+                        <button onclick="openLiderancaModal()" class="px-3.5 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold">+ Nova Liderança</button>
+                    </div>
+                    <div class="bg-surface border border-line rounded-2xl overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="border-b border-line bg-canvas text-slate-500 font-semibold">
+                                <tr>
+                                    <th class="py-3 px-4">Nome</th>
+                                    <th class="py-3 px-4">Zona / Bairro</th>
+                                    <th class="py-3 px-4">Telefone</th>
+                                    <th class="py-3 px-4">Título</th>
+                                    <th class="py-3 px-4">Zona / Seção</th>
+                                    <th class="py-3 px-4 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="liderancas-tbody" class="divide-y divide-line"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 5. LIDERADOS -->
+                <section id="tab-liderados" class="tab-view hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-forest-900">Todos os Liderados</h3>
+                        <button onclick="openLideradoModal()" class="px-3.5 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold">+ Novo Liderado</button>
+                    </div>
+                    <div class="bg-surface border border-line rounded-2xl overflow-x-auto">
+                        <table class="w-full text-left text-xs">
+                            <thead class="border-b border-line bg-canvas text-slate-500 font-semibold">
+                                <tr>
+                                    <th class="py-3 px-4">Nome Completo</th>
+                                    <th class="py-3 px-4">Liderança</th>
+                                    <th class="py-3 px-4">Zona / Bairro</th>
+                                    <th class="py-3 px-4">Telefone</th>
+                                    <th class="py-3 px-4">Título</th>
+                                    <th class="py-3 px-4">Zona / Seção</th>
+                                    <th class="py-3 px-4 text-right">Ações</th>
+                                </tr>
+                            </thead>
+                            <tbody id="liderados-tbody" class="divide-y divide-line"></tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <!-- 6. CADASTROS -->
+                <section id="tab-cadastros" class="tab-view hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
+                    <div class="bg-surface border border-line rounded-2xl p-6 space-y-4">
+                        <h3 class="text-base font-bold text-forest-900">Cadastrar Liderança</h3>
+                        <form id="form-cad-lideranca" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nome Completo</label>
+                                <input type="text" id="cad-lid-nome" required oninput="checkLiveDup('lid')" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm focus:bg-white focus:outline-none focus:border-forest-600">
+                                <p id="dup-lid-nome" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Zona</label>
+                                    <select id="cad-lid-zona" onchange="populateBairroSelect('cad-lid-bairro', this.value)" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Bairro</label>
+                                    <select id="cad-lid-bairro" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Telefone</label>
+                                    <input type="text" id="cad-lid-telefone" required oninput="maskPhone(this)" placeholder="(96) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Título de Eleitor</label>
+                                    <input type="text" id="cad-lid-titulo" required oninput="checkLiveDup('lid')" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                    <p id="dup-lid-titulo" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Zona Eleitoral</label>
+                                    <input type="text" id="cad-lid-zona-el" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Seção</label>
+                                    <input type="text" id="cad-lid-secao" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold">Salvar Liderança</button>
+                        </form>
+                    </div>
+
+                    <div class="bg-surface border border-line rounded-2xl p-6 space-y-4">
+                        <h3 class="text-base font-bold text-forest-900">Cadastrar Liderado</h3>
+                        <form id="form-cad-liderado" class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Liderança Responsável</label>
+                                <select id="cad-ldo-lid" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-700 mb-1">Nome Completo</label>
+                                <input type="text" id="cad-ldo-nome" required oninput="checkLiveDup('ldo')" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm focus:bg-white focus:outline-none focus:border-forest-600">
+                                <p id="dup-ldo-nome" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Telefone</label>
+                                    <input type="text" id="cad-ldo-telefone" required oninput="maskPhone(this)" placeholder="(96) 99999-9999" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Título de Eleitor</label>
+                                    <input type="text" id="cad-ldo-titulo" required oninput="checkLiveDup('ldo')" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                    <p id="dup-ldo-titulo" class="hidden text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 mt-1"></p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Zona Eleitoral</label>
+                                    <input type="text" id="cad-ldo-zona-el" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Seção</label>
+                                    <input type="text" id="cad-ldo-secao" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold">Salvar Liderado</button>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- 7. SEGURANÇA -->
+                <section id="tab-seguranca" class="tab-view hidden space-y-5">
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                        <div class="bg-surface border border-line rounded-2xl p-6 space-y-4">
+                            <div class="flex items-center justify-between">
+                                <h3 class="text-base font-bold text-forest-900">Alterar Senha de Acesso</h3>
+                                <span class="text-xs text-slate-500">Atual: <span id="sec-access-preview" class="font-mono font-semibold text-forest-800">1234</span></span>
+                            </div>
+                            <form id="form-change-access-pass" class="space-y-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha Principal Atual</label>
+                                    <input type="password" id="sec-acc-master" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nova Senha de Acesso</label>
+                                    <input type="password" id="sec-acc-new" required minlength="4" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Confirmar Nova Senha de Acesso</label>
+                                    <input type="password" id="sec-acc-confirm" required minlength="4" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold">Salvar Senha de Acesso</button>
+                            </form>
+                        </div>
+
+                        <div class="bg-surface border border-line rounded-2xl p-6 space-y-4">
+                            <h3 class="text-base font-bold text-forest-900">Alterar Senha Principal</h3>
+                            <form id="form-change-master-pass" class="space-y-3">
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Senha Principal Atual</label>
+                                    <input type="password" id="sec-mst-current" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nova Senha Principal</label>
+                                    <input type="password" id="sec-mst-new" required minlength="6" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-semibold text-slate-700 mb-1">Confirmar Nova Senha Principal</label>
+                                    <input type="password" id="sec-mst-confirm" required minlength="6" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                                </div>
+                                <button type="submit" class="w-full py-2.5 rounded-xl border border-forest-800 text-forest-900 hover:bg-forest-50 text-sm font-semibold">Atualizar Senha Principal</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="bg-surface border border-line rounded-2xl p-6 space-y-4">
+                        <h3 class="text-base font-bold text-forest-900">Bairros por Zona (Santana - AP)</h3>
+                        <form id="form-add-bairro" class="flex flex-col sm:flex-row gap-2.5">
+                            <select id="new-bairro-zona" class="px-3 py-2 rounded-xl border border-line bg-canvas text-sm sm:w-40">
+                                <option value="Norte">Norte</option>
+                                <option value="Sul">Sul</option>
+                                <option value="Leste">Leste</option>
+                                <option value="Oeste">Oeste</option>
+                            </select>
+                            <input type="text" id="new-bairro-nome" required placeholder="Nome do bairro..." class="flex-1 px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-sm font-semibold">Adicionar Bairro</button>
+                        </form>
+                        <div id="sec-bairros-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                    </div>
+                </section>
+            </main>
+        </div>
+    </div>
+
+    <!-- MODAL SENHA PRINCIPAL -->
+    <div id="master-modal" class="fixed inset-0 z-50 hidden bg-slate-900/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-sm bg-surface border border-line rounded-2xl p-6 space-y-4">
+            <h3 class="text-base font-bold text-forest-900">Confirmação do Administrador</h3>
+            <p id="master-modal-desc" class="text-xs text-slate-500">Digite a Senha Principal para prosseguir.</p>
+            <form id="master-modal-form" class="space-y-3">
+                <input type="password" id="master-modal-input" required placeholder="Senha Principal (admin123)" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                <p id="master-modal-error" class="hidden text-xs text-red-700"></p>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="closeMasterModal()" class="px-3.5 py-2 rounded-xl border border-line text-xs font-semibold text-slate-600">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-forest-800 text-white text-xs font-semibold">Confirmar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIÇÃO LIDERANÇA -->
+    <div id="lid-modal" class="fixed inset-0 z-50 hidden bg-slate-900/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-surface border border-line rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 id="lid-modal-title" class="text-base font-bold text-forest-900">Liderança</h3>
+                <button onclick="closeLidModal()" class="text-slate-400 hover:text-slate-700"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            <form id="lid-modal-form" class="space-y-3">
+                <input type="hidden" id="lid-edit-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nome Completo</label>
+                    <input type="text" id="lid-edit-nome" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Zona</label>
+                        <select id="lid-edit-zona" onchange="populateBairroSelect('lid-edit-bairro', this.value)" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Bairro</label>
+                        <select id="lid-edit-bairro" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Telefone</label>
+                        <input type="text" id="lid-edit-telefone" required oninput="maskPhone(this)" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Título de Eleitor</label>
+                        <input type="text" id="lid-edit-titulo" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Zona Eleitoral</label>
+                        <input type="text" id="lid-edit-zona-el" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Seção</label>
+                        <input type="text" id="lid-edit-secao" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeLidModal()" class="px-3.5 py-2 rounded-xl border border-line text-xs font-semibold text-slate-600">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-forest-800 text-white text-xs font-semibold">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDIÇÃO LIDERADO -->
+    <div id="ldo-modal" class="fixed inset-0 z-50 hidden bg-slate-900/40 flex items-center justify-center p-4">
+        <div class="w-full max-w-lg bg-surface border border-line rounded-2xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 id="ldo-modal-title" class="text-base font-bold text-forest-900">Liderado</h3>
+                <button onclick="closeLdoModal()" class="text-slate-400 hover:text-slate-700"><i class="ph ph-x text-lg"></i></button>
+            </div>
+            <form id="ldo-modal-form" class="space-y-3">
+                <input type="hidden" id="ldo-edit-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Liderança</label>
+                    <select id="ldo-edit-lid" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm"></select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nome Completo</label>
+                    <input type="text" id="ldo-edit-nome" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Telefone</label>
+                        <input type="text" id="ldo-edit-telefone" required oninput="maskPhone(this)" class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Título de Eleitor</label>
+                        <input type="text" id="ldo-edit-titulo" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Zona Eleitoral</label>
+                        <input type="text" id="ldo-edit-zona-el" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Seção</label>
+                        <input type="text" id="ldo-edit-secao" required class="w-full px-3 py-2 rounded-xl border border-line bg-canvas text-sm">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeLdoModal()" class="px-3.5 py-2 rounded-xl border border-line text-xs font-semibold text-slate-600">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-forest-800 text-white text-xs font-semibold">Salvar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden px-4 py-2.5 rounded-xl bg-forest-900 text-white text-xs font-semibold shadow-lg no-print"></div>
+
+    <script type="module">
+        const ZONAS = ['Norte', 'Sul', 'Leste', 'Oeste'];
+        const ZONA_COLORS = {
+            Norte: { stroke: '#15803D', fill: '#22C55E' },
+            Sul:   { stroke: '#0F766E', fill: '#14B8A6' },
+            Leste: { stroke: '#14532D', fill: '#16A34A' },
+            Oeste: { stroke: '#3F6212', fill: '#84CC16' }
+        };
+
+        const SANTANA_CENTER = [-0.058, -51.182];
+        const SANTANA_BOUNDS = [[-0.095, -51.236], [-0.032, -51.154]];
+        const SANTANA_GEO = {
+            'Central':             { zona: 'Leste', coords: [-0.058, -51.182] },
+            'Comercial':           { zona: 'Leste', coords: [-0.055, -51.177] },
+            'Hospitalidade':       { zona: 'Norte', coords: [-0.050, -51.188] },
+            'Elesbão':             { zona: 'Oeste', coords: [-0.053, -51.196] },
+            'Fonte Nova':          { zona: 'Sul',   coords: [-0.062, -51.186] },
+            'Paraíso':             { zona: 'Sul',   coords: [-0.065, -51.179] },
+            'Fé em Deus':          { zona: 'Sul',   coords: [-0.067, -51.194] },
+            'Remédios':            { zona: 'Oeste', coords: [-0.071, -51.201] },
+            'Nova Brasília':       { zona: 'Norte', coords: [-0.046, -51.204] },
+            'Provedor':            { zona: 'Norte', coords: [-0.042, -51.213] },
+            'Novo Horizonte':      { zona: 'Oeste', coords: [-0.055, -51.214] },
+            'Vila Amazonas':       { zona: 'Leste', coords: [-0.048, -51.163] },
+            'Daniel':              { zona: 'Oeste', coords: [-0.073, -51.214] },
+            'Fortaleza':           { zona: 'Oeste', coords: [-0.078, -51.224] },
+            'Distrito Industrial': { zona: 'Norte', coords: [-0.039, -51.228] },
+            'Ilha de Santana':     { zona: 'Sul',   coords: [-0.089, -51.176] }
+        };
+
+        const ZONA_POLYGONS = {
+            Norte: [[-0.034, -51.234], [-0.034, -51.174], [-0.053, -51.174], [-0.053, -51.234]],
+            Sul:   [[-0.060, -51.200], [-0.060, -51.168], [-0.094, -51.168], [-0.094, -51.200]],
+            Leste: [[-0.043, -51.185], [-0.043, -51.156], [-0.068, -51.156], [-0.068, -51.185]],
+            Oeste: [[-0.051, -51.234], [-0.051, -51.192], [-0.084, -51.192], [-0.084, -51.234]]
+        };
+
+        const DEFAULT_CONFIG = {
+            accessPassword: '1234',
+            adminPassword: 'admin123',
+            bairros: Object.entries(SANTANA_GEO).map(([nome, info]) => ({ nome, zona: info.zona })),
+            geoOverrides: {}
+        };
+
+        const SEED_LIDERANCAS = [
+            { id: 'lid-1', nome: 'Carlos Alberto Souza', zona: 'Leste', bairro: 'Central', telefone: '(96) 99100-1001', titulo: '041122334455', zonaEleitoral: '003', secao: '012' },
+            { id: 'lid-2', nome: 'Mariana Oliveira Lima', zona: 'Sul', bairro: 'Fonte Nova', telefone: '(96) 99100-1002', titulo: '041122334466', zonaEleitoral: '003', secao: '045' },
+            { id: 'lid-3', nome: 'Roberto Ferreira', zona: 'Norte', bairro: 'Hospitalidade', telefone: '(96) 99100-1003', titulo: '041122334477', zonaEleitoral: '003', secao: '078' },
+            { id: 'lid-4', nome: 'Ana Paula Mendes', zona: 'Oeste', bairro: 'Remédios', telefone: '(96) 99100-1004', titulo: '041122334488', zonaEleitoral: '003', secao: '104' }
+        ];
+
+        const SEED_LIDERADOS = [
+            { id: 'ldo-1', liderancaId: 'lid-1', nome: 'João Pedro Tavares', telefone: '(96) 99200-2001', titulo: '051122334401', zonaEleitoral: '003', secao: '014' },
+            { id: 'ldo-2', liderancaId: 'lid-2', nome: 'Francisca Gomes', telefone: '(96) 99200-2002', titulo: '051122334402', zonaEleitoral: '003', secao: '046' },
+            { id: 'ldo-3', liderancaId: 'lid-3', nome: 'Paulo Henrique Costa', telefone: '(96) 99200-2003', titulo: '051122334403', zonaEleitoral: '003', secao: '079' }
+        ];
+
+        const LOCAL_KEY = 'gestao_d_plus_santana_v2';
+        const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('gestao_d_plus_sync') : null;
+
+        let state = {
+            config: structuredClone(DEFAULT_CONFIG),
+            liderancas: [],
+            liderados: [],
+            duplicates: new Map(),
+            isAdmin: false,
+            selectedZona: 'Leste',
+            selectedBairro: 'Central',
+            selectedLidId: 'lid-1',
+            mapZona: 'Todas',
+            mapBairro: 'Central'
+        };
+
+        let pendingMasterAction = null;
+        let useCloud = false;
+        let db = null, appId = 'gestao-d-plus';
+        let firestoreMod = null;
+        let leafletMap = null, mapLayer = null;
+
+        const norm = (s) => (s || '').toString().trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const onlyDigits = (s) => (s || '').replace(/\D/g, '');
+        const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+        function toast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toast._t);
+            toast._t = setTimeout(() => el.classList.add('hidden'), 3000);
+        }
+
+        function setSyncBadge(online, text) {
+            document.getElementById('sync-dot').className = `w-2 h-2 rounded-full ${online ? 'bg-emerald-600' : 'bg-forest-600'}`;
+            document.getElementById('sync-label').textContent = text;
+            const badge = document.getElementById('login-sync-badge');
+            if (badge) badge.textContent = text;
+        }
+
+        function saveLocal(broadcast = true) {
+            try {
+                localStorage.setItem(LOCAL_KEY, JSON.stringify({
+                    config: state.config,
+                    liderancas: state.liderancas,
+                    liderados: state.liderados
+                }));
+                if (broadcast && channel) channel.postMessage({ type: 'updated' });
+            } catch (_) {}
+        }
+
+        function loadLocal() {
+            try {
+                const raw = localStorage.getItem(LOCAL_KEY);
+                if (!raw) {
+                    state.liderancas = structuredClone(SEED_LIDERANCAS);
+                    state.liderados = structuredClone(SEED_LIDERADOS);
+                    saveLocal(false);
+                    return;
+                }
+                const parsed = JSON.parse(raw);
+                state.config = { ...DEFAULT_CONFIG, ...(parsed.config || {}) };
+                if (!Array.isArray(state.config.bairros) || !state.config.bairros.length) {
+                    state.config.bairros = structuredClone(DEFAULT_CONFIG.bairros);
+                }
+                state.liderancas = Array.isArray(parsed.liderancas) ? parsed.liderancas : [];
+                state.liderados = Array.isArray(parsed.liderados) ? parsed.liderados : [];
+            } catch (_) {
+                state.liderancas = structuredClone(SEED_LIDERANCAS);
+                state.liderados = structuredClone(SEED_LIDERADOS);
+            }
+        }
+
+        if (channel) {
+            channel.onmessage = () => { loadLocal(); renderAll(); };
+        }
+        window.addEventListener('storage', (e) => {
+            if (e.key === LOCAL_KEY) { loadLocal(); renderAll(); }
+        });
+
+        function getBairros() {
+            const raw = state.config.bairros || DEFAULT_CONFIG.bairros;
+            return raw.map(b => typeof b === 'string' ? { nome: b, zona: SANTANA_GEO[b]?.zona || 'Norte' } : b);
+        }
+
+        function getZonaOfBairro(bairro) {
+            const found = getBairros().find(b => norm(b.nome) === norm(bairro));
+            return found?.zona || SANTANA_GEO[bairro]?.zona || 'Norte';
+        }
+
+        function getGeoCoords(nome, fallbackIndex = 0) {
+            const custom = state.config.geoOverrides?.[nome];
+            if (Array.isArray(custom) && custom.length === 2) return custom;
+            if (SANTANA_GEO[nome]?.coords) return SANTANA_GEO[nome].coords;
+            return [
+                SANTANA_CENTER[0] + ((fallbackIndex % 4) - 1.5) * 0.007,
+                SANTANA_CENTER[1] + ((fallbackIndex % 3) - 1) * 0.009
+            ];
+        }
+
+        // Nuvem opcional com timeout curto (nunca bloqueia o login)
+        async function tryInitCloud() {
+            setSyncBadge(false, 'Modo Local');
+            if (typeof __firebase_config === 'undefined' || !__firebase_config) return;
+            try {
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3500));
+                const cloudPromise = (async () => {
+                    const { initializeApp } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js');
+                    const { getAuth, signInAnonymously, signInWithCustomToken } = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js');
+                    const fs = await import('https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js');
+                    firestoreMod = fs;
+                    appId = typeof __app_id !== 'undefined' ? __app_id : 'gestao-d-plus';
+                    const app = initializeApp(JSON.parse(__firebase_config));
+                    const auth = getAuth(app);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+                    db = fs.getFirestore(app);
+                    useCloud = true;
+                    setSyncBadge(true, 'Nuvem Ativa');
+
+                    const base = ['artifacts', appId, 'public', 'data'];
+                    fs.onSnapshot(fs.doc(db, ...base, 'config', 'main'), (snap) => {
+                        if (snap.exists()) {
+                            state.config = { ...DEFAULT_CONFIG, ...snap.data() };
+                            saveLocal(false);
+                            renderAll();
+                        }
+                    }, () => setSyncBadge(false, 'Modo Local'));
+
+                    fs.onSnapshot(fs.collection(db, ...base, 'liderancas'), (snap) => {
+                        const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        if (docs.length) { state.liderancas = docs; saveLocal(false); renderAll(); }
+                    }, () => {});
+
+                    fs.onSnapshot(fs.collection(db, ...base, 'liderados'), (snap) => {
+                        const docs = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                        if (docs.length) { state.liderados = docs; saveLocal(false); renderAll(); }
+                    }, () => {});
+                })();
+                await Promise.race([cloudPromise, timeoutPromise]);
+            } catch (_) {
+                useCloud = false;
+                setSyncBadge(false, 'Modo Local');
+            }
+        }
+
+        async function persistConfig() {
+            saveLocal(true);
+            if (useCloud && db && firestoreMod) {
+                try {
+                    await firestoreMod.setDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'config', 'main'), state.config, { merge: true });
+                } catch (_) {}
+            }
+            renderAll();
+        }
+
+        async function upsertLideranca(item) {
+            const idx = state.liderancas.findIndex(x => x.id === item.id);
+            if (idx >= 0) state.liderancas[idx] = item;
+            else state.liderancas.push(item);
+            saveLocal(true);
+            if (useCloud && db && firestoreMod) {
+                try { await firestoreMod.setDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'liderancas', item.id), item); } catch (_) {}
+            }
+            renderAll();
+        }
+
+        async function removeLideranca(id) {
+            state.liderancas = state.liderancas.filter(x => x.id !== id);
+            const removed = state.liderados.filter(x => x.liderancaId === id);
+            state.liderados = state.liderados.filter(x => x.liderancaId !== id);
+            saveLocal(true);
+            if (useCloud && db && firestoreMod) {
+                try {
+                    await firestoreMod.deleteDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'liderancas', id));
+                    for (const l of removed) {
+                        await firestoreMod.deleteDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'liderados', l.id));
+                    }
+                } catch (_) {}
+            }
+            renderAll();
+        }
+
+        async function upsertLiderado(item) {
+            const idx = state.liderados.findIndex(x => x.id === item.id);
+            if (idx >= 0) state.liderados[idx] = item;
+            else state.liderados.push(item);
+            saveLocal(true);
+            if (useCloud && db && firestoreMod) {
+                try { await firestoreMod.setDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'liderados', item.id), item); } catch (_) {}
+            }
+            renderAll();
+        }
+
+        async function removeLiderado(id) {
+            state.liderados = state.liderados.filter(x => x.id !== id);
+            saveLocal(true);
+            if (useCloud && db && firestoreMod) {
+                try { await firestoreMod.deleteDoc(firestoreMod.doc(db, 'artifacts', appId, 'public', 'data', 'liderados', id)); } catch (_) {}
+            }
+            renderAll();
+        }
+
+        // Login flexível (nunca trava)
+        function enterApp(asAdmin) {
+            state.isAdmin = Boolean(asAdmin);
+            document.getElementById('login-error').classList.add('hidden');
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            updateAdminBadge();
+            renderAll();
+        }
+
+        document.getElementById('login-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const access = document.getElementById('login-access-password').value.trim();
+            const master = document.getElementById('login-master-password').value.trim();
+            const err = document.getElementById('login-error');
+
+            const validAccess = access === state.config.accessPassword || access === state.config.adminPassword;
+            const validMaster = master === state.config.adminPassword;
+
+            if (validMaster && (!access || validAccess)) {
+                enterApp(true);
+                return;
+            }
+            if (validAccess && !master) {
+                enterApp(false);
+                return;
+            }
+            err.textContent = 'Senha inválida. Use 1234 (acesso) ou admin123 (principal), ou clique em Entrar como Admin.';
+            err.classList.remove('hidden');
+        });
+
+        window.quickLoginAdmin = () => {
+            document.getElementById('login-access-password').value = state.config.accessPassword;
+            document.getElementById('login-master-password').value = state.config.adminPassword;
+            enterApp(true);
+            toast('Acesso Admin Geral liberado.');
+        };
+
+        window.resetSessionAndPasswords = () => {
+            state.config.accessPassword = '1234';
+            state.config.adminPassword = 'admin123';
+            state.isAdmin = false;
+            saveLocal(true);
+            document.getElementById('login-access-password').value = '';
+            document.getElementById('login-master-password').value = '';
+            document.getElementById('login-error').classList.add('hidden');
+            toast('Sessão limpa e senhas resetadas para 1234 / admin123.');
+        };
+
+        window.logout = () => {
+            state.isAdmin = false;
+            document.getElementById('login-access-password').value = '';
+            document.getElementById('login-master-password').value = '';
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+        };
+
+        function updateAdminBadge() {
+            const btn = document.getElementById('admin-mode-btn');
+            btn.textContent = state.isAdmin ? 'Admin Geral' : 'Operador';
+            btn.className = state.isAdmin
+                ? 'px-3 py-1.5 rounded-xl bg-forest-800 text-white text-xs font-semibold'
+                : 'px-3 py-1.5 rounded-xl border border-line text-xs font-semibold text-slate-700 hover:bg-forest-50';
+        }
+
+        window.toggleAdminMode = () => {
+            if (state.isAdmin) {
+                state.isAdmin = false;
+                updateAdminBadge();
+                toast('Perfil alterado para Operador.');
+                return;
+            }
+            requireMaster('Digite a Senha Principal para ativar o Admin Geral.', () => {
+                state.isAdmin = true;
+                updateAdminBadge();
+                toast('Admin Geral ativado.');
+            });
+        };
+
+        function requireMaster(desc, action) {
+            if (state.isAdmin) { action(); return; }
+            pendingMasterAction = action;
+            document.getElementById('master-modal-desc').textContent = desc;
+            document.getElementById('master-modal-input').value = '';
+            document.getElementById('master-modal-error').classList.add('hidden');
+            document.getElementById('master-modal').classList.remove('hidden');
+        }
+
+        window.closeMasterModal = () => {
+            pendingMasterAction = null;
+            document.getElementById('master-modal').classList.add('hidden');
+        };
+
+        document.getElementById('master-modal-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const val = document.getElementById('master-modal-input').value;
+            if (val === state.config.adminPassword) {
+                const fn = pendingMasterAction;
+                closeMasterModal();
+                if (fn) fn();
+            } else {
+                const err = document.getElementById('master-modal-error');
+                err.textContent = 'Senha Principal incorreta.';
+                err.classList.remove('hidden');
+            }
+        });
+
+        // Duplicidade com origem exata
+        function computeDuplicates() {
+            const map = new Map();
+            const entries = [];
+            state.liderancas.forEach(l => {
+                const zona = l.zona || getZonaOfBairro(l.bairro);
+                entries.push({ id: l.id, nome: l.nome, titulo: l.titulo, origin: `${l.nome} · ${l.bairro} · Zona ${zona}` });
+            });
+            state.liderados.forEach(d => {
+                const lid = state.liderancas.find(l => l.id === d.liderancaId);
+                const bairro = lid?.bairro || 'Sem bairro';
+                const zona = lid?.zona || getZonaOfBairro(bairro);
+                entries.push({ id: d.id, nome: d.nome, titulo: d.titulo, origin: `${lid?.nome || 'Liderança'} · ${bairro} · Zona ${zona}` });
+            });
+            const byName = new Map(), byTitle = new Map();
+            entries.forEach(e => {
+                const nk = norm(e.nome); if (nk) { byName.set(nk, byName.get(nk) || []); byName.get(nk).push(e); }
+                const tk = onlyDigits(e.titulo); if (tk) { byTitle.set(tk, byTitle.get(tk) || []); byTitle.get(tk).push(e); }
+            });
+            entries.forEach(e => {
+                const reasons = [];
+                const oN = (byName.get(norm(e.nome)) || []).filter(x => x.id !== e.id);
+                const oT = (byTitle.get(onlyDigits(e.titulo)) || []).filter(x => x.id !== e.id);
+                if (oN.length) reasons.push(`Já cadastrado em: ${oN[0].origin}`);
+                if (oT.length) reasons.push(`Já cadastrado em: ${oT[0].origin}`);
+                if (reasons.length) map.set(e.id, reasons[0]);
+            });
+            state.duplicates = map;
+        }
+
+        function findDuplicateOrigin(nome, titulo, ignoreId = null) {
+            const nk = norm(nome);
+            const tk = onlyDigits(titulo);
+            for (const l of state.liderancas) {
+                if (l.id === ignoreId) continue;
+                const zona = l.zona || getZonaOfBairro(l.bairro);
+                const origin = `${l.nome} · ${l.bairro} · Zona ${zona}`;
+                if (nk && norm(l.nome) === nk) return `Já cadastrado em: ${origin}`;
+                if (tk && onlyDigits(l.titulo) === tk) return `Já cadastrado em: ${origin}`;
+            }
+            for (const d of state.liderados) {
+                if (d.id === ignoreId) continue;
+                const lid = state.liderancas.find(l => l.id === d.liderancaId);
+                const bairro = lid?.bairro || 'Sem bairro';
+                const zona = lid?.zona || getZonaOfBairro(bairro);
+                const origin = `${lid?.nome || 'Liderança'} · ${bairro} · Zona ${zona}`;
+                if (nk && norm(d.nome) === nk) return `Já cadastrado em: ${origin}`;
+                if (tk && onlyDigits(d.titulo) === tk) return `Já cadastrado em: ${origin}`;
+            }
+            return null;
+        }
+
+        window.checkLiveDup = (kind) => {
+            const nEl = document.getElementById(kind === 'lid' ? 'cad-lid-nome' : 'cad-ldo-nome');
+            const tEl = document.getElementById(kind === 'lid' ? 'cad-lid-titulo' : 'cad-ldo-titulo');
+            const outN = document.getElementById(kind === 'lid' ? 'dup-lid-nome' : 'dup-ldo-nome');
+            const outT = document.getElementById(kind === 'lid' ? 'dup-lid-titulo' : 'dup-ldo-titulo');
+            const dN = nEl.value.trim() ? findDuplicateOrigin(nEl.value, '') : null;
+            const dT = tEl.value.trim() ? findDuplicateOrigin('', tEl.value) : null;
+            outN.textContent = dN || ''; outN.classList.toggle('hidden', !dN);
+            outT.textContent = dT || ''; outT.classList.toggle('hidden', !dT);
+        };
+
+        // Navegação & UI
+        const TAB_TITLES = { painel: 'Painel', zonas: 'Zonas e Bairros', mapa: 'Mapa Santana', liderancas: 'Lideranças', liderados: 'Liderados', cadastros: 'Cadastros', seguranca: 'Segurança' };
+        window.switchTab = (tab) => {
+            document.querySelectorAll('.tab-view').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tab}`).classList.remove('hidden');
+            document.getElementById('header-title').textContent = TAB_TITLES[tab] || 'Gestão D+';
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.tab === tab;
+                btn.className = `nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm transition ${active ? 'font-semibold bg-forest-50 text-forest-900' : 'font-medium text-slate-600 hover:bg-forest-50 hover:text-forest-900'}`;
+            });
+            toggleSidebar(false);
+            if (tab === 'mapa') {
+                initMap();
+                setTimeout(() => { if (leafletMap) leafletMap.invalidateSize(); renderMapOverlays(); }, 80);
+            }
+        };
+
+        window.toggleSidebar = (open) => {
+            const sb = document.getElementById('sidebar'), bd = document.getElementById('sidebar-backdrop');
+            sb.classList.toggle('-translate-x-full', !open);
+            bd.classList.toggle('hidden', !open);
+        };
+
+        window.toggleInputVisibility = (id, btn) => {
+            const input = document.getElementById(id);
+            const isPass = input.type === 'password';
+            input.type = isPass ? 'text' : 'password';
+            btn.innerHTML = `<i class="ph ${isPass ? 'ph-eye-slash' : 'ph-eye'} text-lg"></i>`;
+        };
+
+        window.maskPhone = (el) => {
+            let v = el.value.replace(/\D/g, '').slice(0, 11);
+            if (v.length > 6) v = `(${v.slice(0,2)}) ${v.slice(2,7)}-${v.slice(7)}`;
+            else if (v.length > 2) v = `(${v.slice(0,2)}) ${v.slice(2)}`;
+            el.value = v;
+        };
+
+        function populateZonaSelect(id, selected = 'Norte') {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = ZONAS.map(z => `<option value="${z}" ${z === selected ? 'selected' : ''}>${z}</option>`).join('');
+        }
+
+        window.populateBairroSelect = (id, zona, selected = '') => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const list = getBairros().filter(b => b.zona === zona).sort((a, b) => a.nome.localeCompare(b.nome));
+            el.innerHTML = list.map(b => `<option value="${b.nome}" ${b.nome === selected ? 'selected' : ''}>${b.nome}</option>`).join('');
+        };
+
+        function populateLiderancaSelect(id, selectedId = '') {
+            const el = document.getElementById(id);
+            if (el) el.innerHTML = state.liderancas.map(l => `<option value="${l.id}" ${l.id === selectedId ? 'selected' : ''}>${l.nome} (${l.bairro})</option>`).join('');
+        }
+
+        // Renderização
+        function renderAll() {
+            computeDuplicates();
+            renderPainel();
+            renderZonas();
+            renderLiderancasTable();
+            renderLideradosTable();
+            renderCadastrosSelects();
+            renderSeguranca();
+            if (!document.getElementById('tab-mapa').classList.contains('hidden')) renderMapOverlays();
+        }
+
+        function renderPainel() {
+            document.getElementById('kpi-bairros').textContent = getBairros().length;
+            document.getElementById('kpi-liderancas').textContent = state.liderancas.length;
+            document.getElementById('kpi-liderados').textContent = state.liderados.length;
+
+            document.getElementById('painel-zonas').innerHTML = ZONAS.map(z => {
+                const lids = state.liderancas.filter(l => (l.zona || getZonaOfBairro(l.bairro)) === z);
+                const ldos = state.liderados.filter(d => lids.some(l => l.id === d.liderancaId)).length;
+                return `<button onclick="state.selectedZona='${z}';switchTab('zonas');renderZonas();" class="w-full py-2.5 flex items-center justify-between text-left hover:bg-forest-50/60 px-2 rounded-lg transition">
+                    <span class="text-sm font-semibold text-forest-900">Zona ${z}</span>
+                    <span class="text-xs text-slate-500 tabular-nums">${lids.length} lideranças · ${ldos} liderados</span>
+                </button>`;
+            }).join('');
+
+            const dupItems = [];
+            state.liderancas.forEach(l => { if (state.duplicates.has(l.id)) dupItems.push({ name: l.nome, msg: state.duplicates.get(l.id) }); });
+            state.liderados.forEach(d => { if (state.duplicates.has(d.id)) dupItems.push({ name: d.nome, msg: state.duplicates.get(d.id) }); });
+            document.getElementById('painel-duplicidades').innerHTML = dupItems.length
+                ? dupItems.map(x => `<div class="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900"><span class="font-bold">${x.name}:</span> ${x.msg}</div>`).join('')
+                : `<p class="text-xs text-slate-400 py-4 text-center">Nenhuma duplicidade detectada.</p>`;
+        }
+
+        function renderZonas() {
+            const q = norm(document.getElementById('global-search')?.value || '');
+            document.getElementById('zona-tabs').innerHTML = ZONAS.map(z => {
+                const active = state.selectedZona === z;
+                return `<button onclick="selectZona('${z}')" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold transition ${active ? 'bg-forest-800 text-white' : 'border border-line text-slate-700 hover:bg-forest-50'}">Zona ${z}</button>`;
+            }).join('');
+
+            const bairros = getBairros().filter(b => b.zona === state.selectedZona).sort((a, b) => a.nome.localeCompare(b.nome));
+            if (!bairros.some(b => b.nome === state.selectedBairro) && bairros.length) state.selectedBairro = bairros[0].nome;
+            document.getElementById('zona-bairro-count').textContent = bairros.length;
+
+            document.getElementById('zonas-bairro-list').innerHTML = bairros.map(b => {
+                const lids = state.liderancas.filter(l => l.bairro === b.nome);
+                const ldos = state.liderados.filter(d => lids.some(l => l.id === d.liderancaId)).length;
+                const active = b.nome === state.selectedBairro;
+                return `<button onclick="selectBairro('${b.nome.replace(/'/g, "\\'")}')" class="w-full px-4 py-3 flex items-center justify-between text-left transition ${active ? 'bg-forest-50 text-forest-900 font-semibold' : 'hover:bg-canvas text-slate-700'}">
+                    <span class="text-xs truncate">${b.nome}</span>
+                    <span class="text-[11px] text-slate-400 tabular-nums shrink-0">${lids.length}/${ldos}</span>
+                </button>`;
+            }).join('') || `<p class="p-4 text-xs text-slate-400">Nenhum bairro nesta zona.</p>`;
+
+            const lids = state.liderancas.filter(l => l.bairro === state.selectedBairro && (!q || norm(l.nome).includes(q) || norm(l.titulo).includes(q)));
+            if (!lids.some(l => l.id === state.selectedLidId)) state.selectedLidId = lids[0]?.id || null;
+            document.getElementById('zona-liderancas-title').textContent = `2. Lideranças · ${state.selectedBairro}`;
+
+            document.getElementById('zonas-liderancas-list').innerHTML = lids.length ? lids.map(l => {
+                const count = state.liderados.filter(d => d.liderancaId === l.id).length;
+                const active = l.id === state.selectedLidId;
+                const dup = state.duplicates.get(l.id);
+                return `<div onclick="selectLid('${l.id}')" class="p-3.5 cursor-pointer transition ${active ? 'bg-forest-50/80' : 'hover:bg-canvas'}">
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="text-sm font-bold text-forest-900 truncate">${l.nome}</p>
+                            <p class="text-[11px] text-slate-500 tabular-nums">${l.telefone} · Tít. ${l.titulo} · Z${l.zonaEleitoral}/S${l.secao}</p>
+                            <p class="text-[11px] text-forest-700 font-medium mt-0.5 tabular-nums">${count} liderados</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0" onclick="event.stopPropagation()">
+                            <button onclick="openLiderancaModal(null,null,'${l.id}')" class="p-1.5 rounded-lg hover:bg-white text-slate-600"><i class="ph ph-pencil-simple"></i></button>
+                            <button onclick="confirmDeleteLid('${l.id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600"><i class="ph ph-trash"></i></button>
+                        </div>
+                    </div>
+                    ${dup ? `<p class="text-[11px] text-amber-800 mt-1.5">${dup}</p>` : ''}
+                </div>`;
+            }).join('') : `<p class="p-6 text-xs text-slate-400 text-center">Nenhuma liderança neste bairro.</p>`;
+
+            const selLid = state.liderancas.find(l => l.id === state.selectedLidId);
+            document.getElementById('zona-liderados-title').textContent = selLid ? `3. Liderados · ${selLid.nome}` : '3. Liderados';
+            document.getElementById('btn-add-liderado-col').classList.toggle('hidden', !selLid);
+
+            const ldos = selLid ? state.liderados.filter(d => d.liderancaId === selLid.id && (!q || norm(d.nome).includes(q) || norm(d.titulo).includes(q))) : [];
+            document.getElementById('zonas-liderados-list').innerHTML = ldos.length ? ldos.map(d => {
+                const dup = state.duplicates.get(d.id);
+                return `<div class="p-3 rounded-xl border border-line bg-canvas flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <p class="text-xs font-bold text-forest-900">${d.nome}</p>
+                        <p class="text-[11px] text-slate-500 tabular-nums">${d.telefone} · Tít. ${d.titulo} · Z${d.zonaEleitoral}/S${d.secao}</p>
+                        ${dup ? `<p class="text-[11px] text-amber-800 mt-1">${dup}</p>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="openLideradoModal(null,'${d.id}')" class="p-1.5 rounded-lg hover:bg-white text-slate-600"><i class="ph ph-pencil-simple"></i></button>
+                        <button onclick="confirmDeleteLdo('${d.id}')" class="p-1.5 rounded-lg hover:bg-red-50 text-red-600"><i class="ph ph-trash"></i></button>
+                    </div>
+                </div>`;
+            }).join('') : `<p class="text-xs text-slate-400 text-center py-8">${selLid ? 'Nenhum liderado vinculado.' : 'Selecione uma liderança.'}</p>`;
+        }
+
+        window.selectZona = (z) => { state.selectedZona = z; state.selectedLidId = null; renderZonas(); };
+        window.selectBairro = (b) => { state.selectedBairro = b; state.selectedLidId = null; renderZonas(); };
+        window.selectLid = (id) => { state.selectedLidId = id; renderZonas(); };
+
+        function renderLiderancasTable() {
+            const q = norm(document.getElementById('global-search')?.value || '');
+            const rows = state.liderancas.filter(l => !q || norm(l.nome).includes(q) || norm(l.bairro).includes(q) || norm(l.titulo).includes(q));
+            document.getElementById('liderancas-tbody').innerHTML = rows.map(l => {
+                const zona = l.zona || getZonaOfBairro(l.bairro);
+                const dup = state.duplicates.get(l.id);
+                return `<tr>
+                    <td class="py-3 px-4 font-semibold text-forest-900">${l.nome}${dup ? `<div class="text-[11px] font-normal text-amber-800">${dup}</div>` : ''}</td>
+                    <td class="py-3 px-4">${zona} · ${l.bairro}</td>
+                    <td class="py-3 px-4 tabular-nums">${l.telefone}</td>
+                    <td class="py-3 px-4 tabular-nums">${l.titulo}</td>
+                    <td class="py-3 px-4 tabular-nums">${l.zonaEleitoral} / ${l.secao}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                        <button onclick="openLiderancaModal(null,null,'${l.id}')" class="px-2 py-1 rounded hover:bg-forest-50 text-forest-800 font-semibold">Editar</button>
+                        <button onclick="confirmDeleteLid('${l.id}')" class="px-2 py-1 rounded hover:bg-red-50 text-red-600 font-semibold">Excluir</button>
+                    </td>
+                </tr>`;
+            }).join('') || `<tr><td colspan="6" class="py-8 text-center text-slate-400">Sem registros.</td></tr>`;
+        }
+
+        function renderLideradosTable() {
+            const q = norm(document.getElementById('global-search')?.value || '');
+            const rows = state.liderados.filter(d => !q || norm(d.nome).includes(q) || norm(d.titulo).includes(q));
+            document.getElementById('liderados-tbody').innerHTML = rows.map(d => {
+                const lid = state.liderancas.find(l => l.id === d.liderancaId);
+                const bairro = lid?.bairro || '-';
+                const zona = lid?.zona || getZonaOfBairro(bairro);
+                const dup = state.duplicates.get(d.id);
+                return `<tr>
+                    <td class="py-3 px-4 font-semibold text-forest-900">${d.nome}${dup ? `<div class="text-[11px] font-normal text-amber-800">${dup}</div>` : ''}</td>
+                    <td class="py-3 px-4">${lid?.nome || '-'}</td>
+                    <td class="py-3 px-4">${zona} · ${bairro}</td>
+                    <td class="py-3 px-4 tabular-nums">${d.telefone}</td>
+                    <td class="py-3 px-4 tabular-nums">${d.titulo}</td>
+                    <td class="py-3 px-4 tabular-nums">${d.zonaEleitoral} / ${d.secao}</td>
+                    <td class="py-3 px-4 text-right whitespace-nowrap">
+                        <button onclick="openLideradoModal(null,'${d.id}')" class="px-2 py-1 rounded hover:bg-forest-50 text-forest-800 font-semibold">Editar</button>
+                        <button onclick="confirmDeleteLdo('${d.id}')" class="px-2 py-1 rounded hover:bg-red-50 text-red-600 font-semibold">Excluir</button>
+                    </td>
+                </tr>`;
+            }).join('') || `<tr><td colspan="7" class="py-8 text-center text-slate-400">Sem registros.</td></tr>`;
+        }
+
+        function renderCadastrosSelects() {
+            populateZonaSelect('cad-lid-zona', state.selectedZona);
+            populateBairroSelect('cad-lid-bairro', state.selectedZona, state.selectedBairro);
+            populateLiderancaSelect('cad-ldo-lid', state.selectedLidId || '');
+        }
+
+        function renderSeguranca() {
+            document.getElementById('sec-access-preview').textContent = state.config.accessPassword;
+            const bairros = getBairros();
+            document.getElementById('sec-bairros-grid').innerHTML = ZONAS.map(z => {
+                const list = bairros.filter(b => b.zona === z).sort((a, b) => a.nome.localeCompare(b.nome));
+                return `<div class="p-3.5 rounded-xl border border-line bg-canvas space-y-2">
+                    <p class="text-xs font-bold text-forest-900">Zona ${z}</p>
+                    <div class="flex flex-wrap gap-1.5">
+                        ${list.map(b => `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-line text-xs">
+                            ${b.nome}
+                            <select onchange="reassignBairro('${b.nome.replace(/'/g, "\\'")}', this.value)" class="text-[10px] bg-forest-50 rounded px-1">
+                                ${ZONAS.map(zz => `<option value="${zz}" ${zz === z ? 'selected' : ''}>${zz}</option>`).join('')}
+                            </select>
+                            <button onclick="deleteBairro('${b.nome.replace(/'/g, "\\'")}')" class="text-red-500 hover:text-red-700" title="Excluir bairro">×</button>
+                        </span>`).join('') || '<span class="text-xs text-slate-400">Vazio</span>'}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        window.reassignBairro = (nome, novaZona) => {
+            requireMaster(`Confirme a Senha Principal para mover ${nome} para a Zona ${novaZona}.`, async () => {
+                state.config.bairros = getBairros().map(b => b.nome === nome ? { ...b, zona: novaZona } : b);
+                await persistConfig();
+                toast(`${nome} movido para Zona ${novaZona}.`);
+            });
+        };
+
+        window.deleteBairro = (nome) => {
+            requireMaster(`Confirme a Senha Principal para excluir o bairro ${nome}.`, async () => {
+                state.config.bairros = getBairros().filter(b => b.nome !== nome);
+                await persistConfig();
+                toast(`Bairro ${nome} removido.`);
+            });
+        };
+
+        // Formulários
+        document.getElementById('form-cad-lideranca').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const nome = document.getElementById('cad-lid-nome').value.trim();
+            const titulo = document.getElementById('cad-lid-titulo').value.trim();
+            const dup = findDuplicateOrigin(nome, titulo);
+            if (dup) { toast(dup); return; }
+            const item = {
+                id: uid(), nome,
+                zona: document.getElementById('cad-lid-zona').value,
+                bairro: document.getElementById('cad-lid-bairro').value,
+                telefone: document.getElementById('cad-lid-telefone').value.trim(),
+                titulo,
+                zonaEleitoral: document.getElementById('cad-lid-zona-el').value.trim(),
+                secao: document.getElementById('cad-lid-secao').value.trim()
+            };
+            requireMaster('Confirme a Senha Principal para cadastrar a liderança.', async () => {
+                await upsertLideranca(item);
+                e.target.reset(); checkLiveDup('lid');
+                toast('Liderança cadastrada.');
+            });
+        });
+
+        document.getElementById('form-cad-liderado').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const liderancaId = document.getElementById('cad-ldo-lid').value;
+            if (!liderancaId) { toast('Cadastre uma liderança primeiro.'); return; }
+            const nome = document.getElementById('cad-ldo-nome').value.trim();
+            const titulo = document.getElementById('cad-ldo-titulo').value.trim();
+            const dup = findDuplicateOrigin(nome, titulo);
+            if (dup) { toast(dup); return; }
+            const item = {
+                id: uid(), liderancaId, nome,
+                telefone: document.getElementById('cad-ldo-telefone').value.trim(),
+                titulo,
+                zonaEleitoral: document.getElementById('cad-ldo-zona-el').value.trim(),
+                secao: document.getElementById('cad-ldo-secao').value.trim()
+            };
+            requireMaster('Confirme a Senha Principal para cadastrar o liderado.', async () => {
+                await upsertLiderado(item);
+                e.target.reset(); checkLiveDup('ldo');
+                toast('Liderado cadastrado.');
+            });
+        });
+
+        // Modais Edição
+        window.openLiderancaModal = (bairro = null, zona = null, id = null) => {
+            const existing = id ? state.liderancas.find(x => x.id === id) : null;
+            document.getElementById('lid-modal-title').textContent = existing ? 'Editar Liderança' : 'Nova Liderança';
+            document.getElementById('lid-edit-id').value = existing?.id || '';
+            document.getElementById('lid-edit-nome').value = existing?.nome || '';
+            const z = existing?.zona || zona || state.selectedZona;
+            const b = existing?.bairro || bairro || state.selectedBairro;
+            populateZonaSelect('lid-edit-zona', z);
+            populateBairroSelect('lid-edit-bairro', z, b);
+            document.getElementById('lid-edit-telefone').value = existing?.telefone || '';
+            document.getElementById('lid-edit-titulo').value = existing?.titulo || '';
+            document.getElementById('lid-edit-zona-el').value = existing?.zonaEleitoral || '';
+            document.getElementById('lid-edit-secao').value = existing?.secao || '';
+            document.getElementById('lid-modal').classList.remove('hidden');
+        };
+        window.closeLidModal = () => document.getElementById('lid-modal').classList.add('hidden');
+
+        document.getElementById('lid-modal-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('lid-edit-id').value || uid();
+            const nome = document.getElementById('lid-edit-nome').value.trim();
+            const titulo = document.getElementById('lid-edit-titulo').value.trim();
+            const dup = findDuplicateOrigin(nome, titulo, id);
+            if (dup) { toast(dup); return; }
+            const item = {
+                id, nome,
+                zona: document.getElementById('lid-edit-zona').value,
+                bairro: document.getElementById('lid-edit-bairro').value,
+                telefone: document.getElementById('lid-edit-telefone').value.trim(),
+                titulo,
+                zonaEleitoral: document.getElementById('lid-edit-zona-el').value.trim(),
+                secao: document.getElementById('lid-edit-secao').value.trim()
+            };
+            requireMaster('Confirme a Senha Principal para salvar a liderança.', async () => {
+                await upsertLideranca(item); closeLidModal(); toast('Liderança salva.');
+            });
+        });
+
+        window.confirmDeleteLid = (id) => {
+            requireMaster('Confirme a Senha Principal para excluir esta liderança e seus liderados.', async () => {
+                await removeLideranca(id); toast('Liderança excluída.');
+            });
+        };
+
+        window.openLideradoModal = (lidId = null, id = null) => {
+            const existing = id ? state.liderados.find(x => x.id === id) : null;
+            document.getElementById('ldo-modal-title').textContent = existing ? 'Editar Liderado' : 'Novo Liderado';
+            document.getElementById('ldo-edit-id').value = existing?.id || '';
+            populateLiderancaSelect('ldo-edit-lid', existing?.liderancaId || lidId || state.selectedLidId || '');
+            document.getElementById('ldo-edit-nome').value = existing?.nome || '';
+            document.getElementById('ldo-edit-telefone').value = existing?.telefone || '';
+            document.getElementById('ldo-edit-titulo').value = existing?.titulo || '';
+            document.getElementById('ldo-edit-zona-el').value = existing?.zonaEleitoral || '';
+            document.getElementById('ldo-edit-secao').value = existing?.secao || '';
+            document.getElementById('ldo-modal').classList.remove('hidden');
+        };
+        window.closeLdoModal = () => document.getElementById('ldo-modal').classList.add('hidden');
+
+        document.getElementById('ldo-modal-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const id = document.getElementById('ldo-edit-id').value || uid();
+            const nome = document.getElementById('ldo-edit-nome').value.trim();
+            const titulo = document.getElementById('ldo-edit-titulo').value.trim();
+            const dup = findDuplicateOrigin(nome, titulo, id);
+            if (dup) { toast(dup); return; }
+            const item = {
+                id, liderancaId: document.getElementById('ldo-edit-lid').value, nome,
+                telefone: document.getElementById('ldo-edit-telefone').value.trim(),
+                titulo,
+                zonaEleitoral: document.getElementById('ldo-edit-zona-el').value.trim(),
+                secao: document.getElementById('ldo-edit-secao').value.trim()
+            };
+            requireMaster('Confirme a Senha Principal para salvar o liderado.', async () => {
+                await upsertLiderado(item); closeLdoModal(); toast('Liderado salvo.');
+            });
+        });
+
+        window.confirmDeleteLdo = (id) => {
+            requireMaster('Confirme a Senha Principal para excluir este liderado.', async () => {
+                await removeLiderado(id); toast('Liderado excluído.');
+            });
+        };
+
+        // Segurança
+        document.getElementById('form-change-access-pass').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const master = document.getElementById('sec-acc-master').value;
+            const nw = document.getElementById('sec-acc-new').value;
+            const cf = document.getElementById('sec-acc-confirm').value;
+            if (master !== state.config.adminPassword) { toast('Senha Principal incorreta.'); return; }
+            if (nw !== cf) { toast('As senhas não conferem.'); return; }
+            state.config.accessPassword = nw;
+            persistConfig(); e.target.reset(); toast('Senha de acesso atualizada.');
+        });
+
+        document.getElementById('form-change-master-pass').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const cur = document.getElementById('sec-mst-current').value;
+            const nw = document.getElementById('sec-mst-new').value;
+            const cf = document.getElementById('sec-mst-confirm').value;
+            if (cur !== state.config.adminPassword) { toast('Senha Principal atual incorreta.'); return; }
+            if (nw !== cf) { toast('As senhas não conferem.'); return; }
+            state.config.adminPassword = nw;
+            persistConfig(); e.target.reset(); toast('Senha Principal atualizada.');
+        });
+
+        document.getElementById('form-add-bairro').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const zona = document.getElementById('new-bairro-zona').value;
+            const nome = document.getElementById('new-bairro-nome').value.trim();
+            if (!nome) return;
+            requireMaster('Confirme a Senha Principal para adicionar o bairro.', async () => {
+                const list = getBairros();
+                if (list.some(b => norm(b.nome) === norm(nome))) { toast('Bairro já existe.'); return; }
+                list.push({ nome, zona });
+                state.config.bairros = list;
+                await persistConfig(); e.target.reset(); toast('Bairro adicionado.');
+            });
+        });
+
+        // Mapa Santana - AP (Leaflet + Fallback SVG)
+        function initMap() {
+            const fallback = document.getElementById('santana-map-fallback');
+            const mapEl = document.getElementById('santana-map');
+            if (window._leafletFailed || typeof L === 'undefined') {
+                mapEl.classList.add('hidden');
+                fallback.classList.remove('hidden');
+                return;
+            }
+            fallback.classList.add('hidden');
+            mapEl.classList.remove('hidden');
+            if (leafletMap) return;
+            try {
+                leafletMap = L.map('santana-map', { zoomControl: true }).setView(SANTANA_CENTER, 13);
+                leafletMap.fitBounds(SANTANA_BOUNDS, { padding: [16, 16] });
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    maxZoom: 18,
+                    attribution: '&copy; OpenStreetMap · Santana - AP'
+                }).addTo(leafletMap);
+                mapLayer = L.layerGroup().addTo(leafletMap);
+            } catch (_) {
+                mapEl.classList.add('hidden');
+                fallback.classList.remove('hidden');
+            }
+        }
+
+        window.resetMapView = () => {
+            if (leafletMap) leafletMap.fitBounds(SANTANA_BOUNDS, { padding: [16, 16] });
+            renderMapOverlays();
+        };
+
+        window.recalibrateMapCoords = () => {
+            requireMaster('Confirme a Senha Principal para recalibrar as coordenadas de Santana - AP.', async () => {
+                state.config.geoOverrides = {};
+                await persistConfig();
+                resetMapView();
+                toast('Coordenadas recalibradas.');
+            });
+        };
+
+        window.setMapZona = (z) => {
+            state.mapZona = z;
+            document.querySelectorAll('.mz-btn').forEach(btn => {
+                const active = btn.dataset.mz === z;
+                btn.className = `mz-btn px-3 py-1.5 rounded-xl text-xs font-semibold ${active ? 'bg-forest-800 text-white' : 'border border-line text-slate-700 hover:bg-forest-50'}`;
+            });
+            renderMapOverlays();
+        };
+
+        window.selectMapBairro = (nome, focus = false) => {
+            state.mapBairro = nome;
+            const zona = getZonaOfBairro(nome);
+            const lids = state.liderancas.filter(l => l.bairro === nome);
+            const ldos = state.liderados.filter(d => lids.some(l => l.id === d.liderancaId)).length;
+            document.getElementById('map-sel-zona').textContent = `Zona ${zona}`;
+            document.getElementById('map-sel-nome').textContent = nome;
+            document.getElementById('map-sel-lids').textContent = lids.length;
+            document.getElementById('map-sel-ldos').textContent = ldos;
+            if (focus && leafletMap) leafletMap.setView(getGeoCoords(nome), 14, { animate: true });
+            renderMapOverlays();
+        };
+
+        window.openSelectedMapBairro = () => {
+            state.selectedZona = getZonaOfBairro(state.mapBairro);
+            state.selectedBairro = state.mapBairro;
+            state.selectedLidId = null;
+            switchTab('zonas');
+            renderZonas();
+        };
+
+        function renderSvgFallback(bairros) {
+            const svg = document.getElementById('santana-svg-map');
+            if (!svg) return;
+            const [minLat, minLng] = SANTANA_BOUNDS[0];
+            const [maxLat, maxLng] = SANTANA_BOUNDS[1];
+            const px = (lng) => ((lng - minLng) / (maxLng - minLng)) * 600 + 20;
+            const py = (lat) => 400 - ((lat - minLat) / (maxLat - minLat)) * 360;
+
+            const parts = [];
+            ZONAS.forEach(z => {
+                if (state.mapZona !== 'Todas' && state.mapZona !== z) return;
+                const poly = ZONA_POLYGONS[z];
+                if (!poly) return;
+                const pts = poly.map(([lat, lng]) => `${px(lng).toFixed(1)},${py(lat).toFixed(1)}`).join(' ');
+                const col = ZONA_COLORS[z];
+                parts.push(`<polygon points="${pts}" fill="${col.fill}" fill-opacity="0.12" stroke="${col.stroke}" stroke-dasharray="5 4" stroke-width="1.5"/>`);
+            });
+            bairros.forEach((b, i) => {
+                const [lat, lng] = getGeoCoords(b.nome, i);
+                const x = px(lng), y = py(lat);
+                const col = ZONA_COLORS[b.zona] || ZONA_COLORS.Norte;
+                const sel = b.nome === state.mapBairro;
+                const safe = b.nome.replace(/'/g, "\\'");
+                parts.push(`<g class="cursor-pointer" onclick="selectMapBairro('${safe}', false)">
+                    <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${sel ? 8 : 5.5}" fill="${col.stroke}" stroke="#FFFFFF" stroke-width="2"/>
+                    <text x="${x.toFixed(1)}" y="${(y - 10).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="600" fill="#0F241A">${b.nome}</text>
+                </g>`);
+            });
+            svg.innerHTML = parts.join('');
+        }
+
+        function renderMapOverlays() {
+            const q = norm(document.getElementById('map-search')?.value || '');
+            const showPolys = document.getElementById('map-show-polys')?.checked ?? true;
+            const showLabels = document.getElementById('map-show-labels')?.checked ?? true;
+
+            const bairros = getBairros().filter(b => {
+                if (state.mapZona !== 'Todas' && b.zona !== state.mapZona) return false;
+                if (q && !norm(b.nome).includes(q) && !norm(b.zona).includes(q)) return false;
+                return true;
+            }).sort((a, b) => a.nome.localeCompare(b.nome));
+
+            document.getElementById('map-bairro-list').innerHTML = bairros.map(b => {
+                const lids = state.liderancas.filter(l => l.bairro === b.nome);
+                const ldos = state.liderados.filter(d => lids.some(l => l.id === d.liderancaId)).length;
+                const active = b.nome === state.mapBairro;
+                return `<button onclick="selectMapBairro('${b.nome.replace(/'/g, "\\'")}', true)" class="w-full py-2 px-2 flex items-center justify-between text-left rounded-lg ${active ? 'bg-forest-50 font-bold text-forest-900' : 'hover:bg-canvas text-slate-700'}">
+                    <span class="text-xs truncate">${b.nome} <span class="text-slate-400 font-normal">· ${b.zona}</span></span>
+                    <span class="text-[11px] text-slate-400 tabular-nums shrink-0">${lids.length}/${ldos}</span>
+                </button>`;
+            }).join('') || `<p class="p-4 text-xs text-slate-400 text-center">Nenhum bairro.</p>`;
+
+            renderSvgFallback(bairros);
+            if (!leafletMap || !mapLayer) return;
+            mapLayer.clearLayers();
+
+            if (showPolys) {
+                const zonasToDraw = state.mapZona === 'Todas' ? ZONAS : [state.mapZona];
+                zonasToDraw.forEach(z => {
+                    const polyCoords = ZONA_POLYGONS[z];
+                    if (!polyCoords) return;
+                    const col = ZONA_COLORS[z];
+                    L.polygon(polyCoords, { color: col.stroke, weight: 1.8, dashArray: '4 4', fillColor: col.fill, fillOpacity: 0.10 })
+                        .bindTooltip(`Zona ${z}`, { sticky: true, className: 'bairro-label' })
+                        .addTo(mapLayer);
+                });
+            }
+
+            bairros.forEach((b, i) => {
+                const coords = getGeoCoords(b.nome, i);
+                const col = ZONA_COLORS[b.zona] || ZONA_COLORS.Norte;
+                const lids = state.liderancas.filter(l => l.bairro === b.nome);
+                const ldos = state.liderados.filter(d => lids.some(l => l.id === d.liderancaId)).length;
+                const selected = b.nome === state.mapBairro;
+                const safe = b.nome.replace(/'/g, "\\'");
+                const marker = L.circleMarker(coords, { radius: selected ? 8 : 6, color: '#FFFFFF', weight: 2, fillColor: col.stroke, fillOpacity: 0.95 })
+                    .bindPopup(`<div class="text-xs space-y-1.5 min-w-[150px]">
+                        <p class="font-bold text-slate-900">${b.nome} · Zona ${b.zona}</p>
+                        <p class="text-slate-600">${lids.length} lideranças · ${ldos} liderados</p>
+                        <button onclick="selectMapBairro('${safe}', false);openSelectedMapBairro();" class="w-full py-1.5 rounded-lg bg-forest-800 text-white font-semibold">Abrir Bairro</button>
+                    </div>`)
+                    .on('click', () => selectMapBairro(b.nome, false));
+                if (showLabels) marker.bindTooltip(`${b.nome} (${ldos})`, { permanent: true, direction: 'top', offset: [0, -6], className: 'bairro-label' });
+                marker.addTo(mapLayer);
+            });
+        }
+
+        // PDF com fallback de impressão
+        window.exportPdfReport = () => {
+            try {
+                const { jsPDF } = window.jspdf || {};
+                if (!jsPDF) { window.print(); return; }
+                const docPdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+                docPdf.setFontSize(15);
+                docPdf.setTextColor(20, 83, 45);
+                docPdf.text('Gestão D+ · Relatório Geral (Santana - AP)', 14, 18);
+                docPdf.setFontSize(9);
+                docPdf.setTextColor(90);
+                docPdf.text(`Emitido em: ${new Date().toLocaleString('pt-BR')} · Bairros: ${getBairros().length} · Lideranças: ${state.liderancas.length} · Liderados: ${state.liderados.length}`, 14, 24);
+
+                const body = [];
+                ZONAS.forEach(z => {
+                    const bairros = getBairros().filter(b => b.zona === z).sort((a, b) => a.nome.localeCompare(b.nome));
+                    bairros.forEach(b => {
+                        const lids = state.liderancas.filter(l => l.bairro === b.nome);
+                        lids.forEach(l => {
+                            const ldos = state.liderados.filter(d => d.liderancaId === l.id);
+                            if (!ldos.length) body.push([z, b.nome, l.nome, '(Sem liderados)', '-', '-', '-']);
+                            else ldos.forEach(d => body.push([z, b.nome, l.nome, d.nome, d.telefone, d.titulo, `${d.zonaEleitoral}/${d.secao}`]));
+                        });
+                    });
+                });
+
+                docPdf.autoTable({
+                    startY: 30,
+                    head: [['Zona', 'Bairro', 'Liderança', 'Liderado', 'Telefone', 'Título', 'Z/S']],
+                    body: body.length ? body : [['-', '-', 'Nenhum registro', '-', '-', '-', '-']],
+                    styles: { fontSize: 8, cellPadding: 2 },
+                    headStyles: { fillColor: [20, 83, 45] }
+                });
+                docPdf.save('gestao-d-plus-santana-ap.pdf');
+                toast('PDF gerado.');
+            } catch (_) {
+                window.print();
+            }
+        };
+
+        // Inicialização imediata (nunca bloqueia a tela de login)
+        loadLocal();
+        selectMapBairro(state.mapBairro, false);
+        renderAll();
+        tryInitCloud();
+    </script>
+<script>
+/* Melhorias Gestão D+ : cole este bloco logo antes de </body> */
+(() => {
+  const KEY = 'gestao_d_plus_santana_v2';
+  const $ = (s) => document.querySelector(s);
+  const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+  // Bloqueia código malicioso escondido em nomes e outros campos
+  const clean = (s) => s.replace(/[<>`\\]/g, '').replace(/'/g, '’').replace(/"/g, '”');
+
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(JSON.parse(raw, (k, v) =>
+        typeof v === 'string' && !/password/i.test(k) ? clean(v) : v)));
+    } catch (_) {}
+  }
+  document.addEventListener('input', (e) => {
+    const el = e.target;
+    if (el.type === 'text' && clean(el.value) !== el.value) el.value = clean(el.value);
+  }, true);
+
+  // Remove atalhos e senhas expostas na tela
+  const quick = $('[onclick="quickLoginAdmin()"]');
+  if (quick) quick.parentElement.remove();
+  const err = $('#login-error');
+  err.previousElementSibling.remove();
+  $('#login-access-password').placeholder = 'Senha de acesso';
+  $('#login-master-password').placeholder = 'Somente para administrador';
+  $('#master-modal-input').placeholder = 'Senha Principal';
+  $('#sec-access-preview').parentElement.hidden = true;
+  new MutationObserver(() => {
+    if (/1234|admin123/.test(err.textContent)) err.textContent = 'Senha inválida.';
+  }).observe(err, { childList: true });
+
+  // Busca visível no celular
+  const search = $('#global-search');
+  search.parentElement.classList.remove('hidden');
+  search.classList.replace('w-64', 'w-36');
+  search.classList.add('sm:w-64');
+
+  const isAdmin = () => {
+    const ok = $('#admin-mode-btn').textContent.trim() === 'Admin Geral';
+    if (!ok) alert('Ative o modo Admin Geral primeiro.');
+    return ok;
+  };
+  const download = (name, text, type) => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^\d+$/.test(s)) return `="${s}"`; // mantém zeros à esquerda
+    if (/^[=+\-@]/.test(s)) s = ' ' + s;
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+
+  function planilha() {
+    if (!isAdmin()) return;
+    const { liderancas = [], liderados = [] } = read();
+    const rows = [['Tipo', 'Nome', 'Liderança', 'Bairro', 'Telefone', 'Título', 'Zona eleitoral', 'Seção']];
+    const add = (tipo, p, l) => rows.push([tipo, p.nome, l?.nome, l?.bairro, p.telefone, p.titulo, p.zonaEleitoral, p.secao]);
+    liderancas.forEach((l) => add('Liderança', l, l));
+    liderados.forEach((d) => add('Liderado', d, liderancas.find((l) => l.id === d.liderancaId)));
+    download('gestao-d-plus.csv', '\ufeff' + rows.map((r) => r.map(cell).join(';')).join('\r\n'), 'text/csv');
+  }
+
+  function backup() {
+    if (!isAdmin()) return;
+    const { liderancas, liderados, config } = read();
+    download('backup-gestao-d-plus.json',
+      JSON.stringify({ liderancas, liderados, bairros: config?.bairros }), 'application/json');
+  }
+
+  const box = $('#sidebar > div:last-child');
+  [['Baixar planilha', planilha], ['Fazer backup', backup]].forEach(([label, fn]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.className = 'w-full px-3 py-1.5 rounded-xl border border-line text-xs font-semibold text-forest-900 hover:bg-forest-50';
+    b.onclick = fn;
+    box.insertBefore(b, box.lastElementChild);
+  });
+  $('#sidebar').classList.add('overflow-y-auto');
+
+  // Confirmação antes de excluir (o Admin excluía com um toque)
+  window.addEventListener('load', () => {
+    delete window.quickLoginAdmin;
+    delete window.resetSessionAndPasswords;
+    [['confirmDeleteLid', 'Excluir esta liderança e todos os liderados dela?'],
+     ['confirmDeleteLdo', 'Excluir este liderado?']].forEach(([name, msg]) => {
+      const original = window[name];
+      if (original) window[name] = (id) => { if (confirm(msg)) original(id); };
+    });
+  });
+})();
+</script>
+<script type="module">
+/* Gestão D+ na nuvem: cole depois do bloco de melhorias, antes de </body> */
+const firebaseConfig = {
+  // Projeto gestao-d-plus
+  apiKey: 'AIzaSyCgtZ7ylK3zKD7NYRigcALkknW2g9lqGss',
+  authDomain: 'gestao-d-plus.firebaseapp.com',
+  projectId: 'gestao-d-plus',
+  appId: '1:167669551519:web:18d3e471fbd3091b64adaa'
+};
+const v = 'https://www.gstatic.com/firebasejs/11.6.1/firebase-';
+const { initializeApp } = await import(v + 'app.js');
+const A = await import(v + 'auth.js');
+const F = await import(v + 'firestore.js');
+
+const $ = (s) => document.querySelector(s);
+const KEY = 'gestao_d_plus_santana_v2';
+const COLS = ['liderancas', 'liderados'];
+const read = () => JSON.parse(localStorage.getItem(KEY) || '{}');
+const write = (d) => localStorage.setItem(KEY, JSON.stringify(d));
+const channel = new BroadcastChannel('gestao_d_plus_sync');
+const digits = (s) => (s || '').replace(/\D/g, '');
+
+const gate = document.createElement('form');
+gate.className = 'fixed inset-0 z-50 bg-canvas flex flex-col items-center justify-center gap-3 p-6';
+const field = 'w-full max-w-xs px-3 py-2 rounded-xl border border-line text-sm';
+gate.innerHTML = `<h1 class="text-xl font-extrabold text-forest-900">Gestão D+</h1>
+  <input name="email" type="email" required placeholder="E-mail" class="${field}">
+  <input name="senha" type="password" required placeholder="Senha" class="${field}">
+  <button class="w-full max-w-xs py-2.5 rounded-xl bg-forest-800 text-white text-sm font-semibold">Entrar</button>
+  <p class="text-xs text-red-700"></p>`;
+document.body.append(gate);
+const say = (t) => (gate.querySelector('p').textContent = t);
+
+const app = initializeApp(firebaseConfig);
+const auth = A.getAuth(app);
+const db = F.getFirestore(app);
+gate.onsubmit = (e) => {
+  e.preventDefault();
+  say('');
+  A.signInWithEmailAndPassword(auth, gate.email.value, gate.senha.value)
+    .catch(() => say('E-mail ou senha incorretos, ou sem internet.'));
+};
+
+const wipe = () => {
+  const d = read();
+  d.liderancas = [];
+  d.liderados = [];
+  if (d.config && !me?.admin) delete d.config.bairros;
+  write(d);
+};
+window.logout = async () => { wipe(); await A.signOut(auth); location.reload(); };
+
+let me, ready = false;
+const server = { liderancas: new Map(), liderados: new Map() };
+
+// Envia ao banco só o que mudou neste aparelho
+function push() {
+  if (!ready) return;
+  const data = read();
+  const leaders = new Map(data.liderancas.map((l) => [l.id, l]));
+  COLS.forEach((col) => {
+    const ids = new Set();
+    data[col].forEach((item) => {
+      ids.add(item.id);
+      const bairro = col === 'liderancas' ? item.bairro : leaders.get(item.liderancaId)?.bairro;
+      const doc = { ...item, bairro };
+      const old = server[col].get(item.id);
+      const same = old && Object.keys(doc).every((k) => doc[k] === old[k]);
+      if (same || !bairro) return;
+      const batch = F.writeBatch(db);
+      batch.set(F.doc(db, col, item.id), doc);
+      const t = digits(doc.titulo), before = digits(old?.titulo);
+      if (before && before !== t) batch.delete(F.doc(db, 'titulos', before));
+      if (t) batch.set(F.doc(db, 'titulos', t), { bairro });
+      batch.commit().catch(() => alert(`Não foi salvo: ${doc.nome}. O título pode já estar em outro bairro, ou você não tem permissão.`));
+    });
+    server[col].forEach((old, id) => {
+      if (ids.has(id)) return;
+      const batch = F.writeBatch(db);
+      batch.delete(F.doc(db, col, id));
+      if (digits(old.titulo)) batch.delete(F.doc(db, 'titulos', digits(old.titulo)));
+      batch.commit().catch(() => alert('Não foi possível excluir.'));
+    });
+  });
+}
+channel.onmessage = push;
+
+A.onAuthStateChanged(auth, async (user) => {
+  if (!user) return;
+  const snap = await F.getDoc(F.doc(db, 'usuarios', user.uid));
+  if (!snap.exists()) return say('Usuário sem cadastro de coordenador.');
+  me = snap.data();
+  const local = read();
+  const got = new Set();
+
+  COLS.forEach((col) => {
+    const ref = F.collection(db, col);
+    const q = me.admin ? ref : F.query(ref, F.where('bairro', '==', me.bairro));
+    F.onSnapshot(q, (s) => {
+      server[col] = new Map(s.docs.map((d) => [d.id, d.data()]));
+      got.add(col);
+      if (got.size < 2) return;
+      const d = read();
+      COLS.forEach((c) => (d[c] = [...server[c].values()]));
+      if (!me.admin) d.config = { ...d.config, bairros: [{ nome: me.bairro, zona: me.zona }] };
+      else if (d.config?.bairros?.length === 1) delete d.config.bairros;
+      write(d);
+      channel.postMessage({ type: 'updated' });
+      if (!ready) enter(local);
+    }, () => say('Sem permissão para ler os dados. Confira as regras.'));
+  });
+});
+
+function enter(local) {
+  ready = true;
+  gate.remove();
+  const cfg = read().config || {};
+  $('#login-access-password').value = cfg.accessPassword || '1234';
+  $('#login-master-password').value = cfg.adminPassword || 'admin123';
+  $('#login-form').requestSubmit();
+  $('#sync-label').textContent = 'Nuvem ativa';
+  if (!me.admin) {
+    $('[data-tab="seguranca"]').hidden = true;
+    $('[onclick="switchTab(\'seguranca\')"]').hidden = true;
+    window.selectZona(me.zona);
+    return;
+  }
+  // Primeiro acesso: oferece enviar o que já estava no aparelho (sem os exemplos)
+  const real = (list = []) => list.filter((x) => !/^(lid|ldo)-\d$/.test(x.id));
+  if (!server.liderancas.size && real(local.liderancas).length &&
+      confirm('Enviar para a nuvem os cadastros deste aparelho?')) {
+    const d = read();
+    COLS.forEach((c) => (d[c] = real(local[c])));
+    write(d);
+    channel.postMessage({ type: 'updated' });
+    push();
+  }
+}
+</script>
+</body>
+</html>
