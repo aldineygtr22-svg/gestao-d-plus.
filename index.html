@@ -1918,6 +1918,7 @@ function enter(local) {
   $('#login-access-password').value = cfg.accessPassword || '1234';
   $('#login-master-password').value = cfg.adminPassword || 'admin123';
   $('#login-form').requestSubmit();
+  mapa();
   $('#sync-label').textContent = 'Nuvem ativa';
   if (!me.admin) {
     $('[data-tab="seguranca"]').hidden = true;
@@ -1935,6 +1936,137 @@ function enter(local) {
     channel.postMessage({ type: 'updated' });
     push();
   }
+}
+// ===== Mapa por zonas =====
+function mapa() {
+  const COR = { Norte: '#2563EB', Sul: '#DC2626', Leste: '#16A34A', Oeste: '#D97706' };
+  const POS = { 'Central':[-0.058,-51.182],'Comercial':[-0.055,-51.177],'Hospitalidade':[-0.050,-51.188],'Elesbão':[-0.053,-51.196],'Fonte Nova':[-0.062,-51.186],'Paraíso':[-0.065,-51.179],'Fé em Deus':[-0.067,-51.194],'Remédios':[-0.071,-51.201],'Nova Brasília':[-0.046,-51.204],'Provedor':[-0.042,-51.213],'Novo Horizonte':[-0.055,-51.214],'Vila Amazonas':[-0.048,-51.163],'Daniel':[-0.073,-51.214],'Fortaleza':[-0.078,-51.224],'Distrito Industrial':[-0.039,-51.228],'Ilha de Santana':[-0.089,-51.176] };
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const ref = F.doc(db, 'config', 'mapa');
+  let areas = {}, draft = null, alvo = '', loaded = false, sent = '';
+  const bairros = () => read().config?.bairros || Object.keys(POS).map((nome) => ({ nome, zona: 'Norte' }));
+
+  const tab = $('#tab-mapa');
+  const old = document.createElement('div');
+  old.hidden = true;
+  old.append(...tab.children);
+  const box = document.createElement('div');
+  box.className = 'space-y-2';
+  const btn = 'px-3 py-2 rounded-xl border border-line bg-surface text-xs font-semibold';
+  box.innerHTML = `<div class="flex flex-wrap gap-3 text-xs font-semibold">${Object.entries(COR).map(([z, c]) => `<span style="color:${c}">● Zona ${z}</span>`).join('')}</div>
+    <div id="m-tools" class="flex flex-wrap gap-2">
+      <select id="m-sel" class="${btn}"></select>
+      <button id="m-draw" class="${btn}">Delimitar</button>
+      <button id="m-new" class="${btn}">+ Novo bairro</button>
+      <button id="m-undo" class="${btn}" hidden>Desfazer ponto</button>
+      <button id="m-save" class="${btn}" hidden>Salvar limite</button>
+      <button id="m-cancel" class="${btn}" hidden>Cancelar</button>
+    </div>
+    <p id="m-help" class="text-xs text-slate-500"></p>
+    <div id="m-map" style="height:65vh;z-index:1" class="rounded-2xl border border-line"></div>`;
+  tab.append(old, box);
+  $('#m-tools').hidden = !me.admin;
+  let map, layer;
+
+  function draw() {
+    if (!map) return;
+    layer.clearLayers();
+    const { liderancas = [] } = read();
+    const list = bairros();
+    const cur = $('#m-sel').value;
+    $('#m-sel').innerHTML = list.map((b) => `<option ${b.nome === cur ? 'selected' : ''}>${esc(b.nome)}</option>`).join('');
+    list.forEach((b) => {
+      const color = COR[b.zona] || '#475569';
+      const lids = liderancas.filter((l) => l.bairro === b.nome);
+      const pts = areas[b.nome];
+      const html = `<b>${esc(b.nome)}</b> · Zona ${esc(b.zona)}<br>` + (lids.map((l) => `• ${esc(l.nome)}`).join('<br>') || 'Sem lideranças');
+      let shape;
+      if (pts) shape = L.polygon(pts, { color, fillOpacity: 0.25, interactive: !draft });
+      else if (POS[b.nome] && !draft) shape = L.circleMarker(POS[b.nome], { color, radius: 7, fillOpacity: 0.8 });
+      if (!shape) return;
+      if (!draft) {
+        shape.bindPopup(html);
+        if (lids.length) shape.bindTooltip(`${esc(b.nome)}: ${lids.length}`, { permanent: true, direction: 'top' });
+      }
+      shape.addTo(layer);
+    });
+    if (draft) {
+      if (draft.length > 1) L.polygon(draft, { color: '#000', dashArray: '4' }).addTo(layer);
+      draft.forEach((p) => L.circleMarker(p, { color: '#000', radius: 4 }).addTo(layer));
+    }
+  }
+
+  function mode(on) {
+    draft = on ? [] : null;
+    ['#m-undo', '#m-save', '#m-cancel'].forEach((i) => ($(i).hidden = !on));
+    ['#m-sel', '#m-draw', '#m-new'].forEach((i) => ($(i).hidden = on));
+    $('#m-help').textContent = on ? `Toque no mapa nos cantos de ${alvo}, em ordem. Mínimo de 3 pontos.` : 'Toque em um bairro para ver as lideranças.';
+    draw();
+  }
+
+  const save = () => {
+    const data = { bairros: bairros(), areas };
+    sent = JSON.stringify(data.bairros);
+    F.setDoc(ref, data).catch(() => alert('Não foi salvo. Confira se as regras novas foram publicadas.'));
+  };
+
+  $('#m-draw').onclick = () => { alvo = $('#m-sel').value; mode(true); };
+  $('#m-undo').onclick = () => { draft.pop(); draw(); };
+  $('#m-cancel').onclick = () => mode(false);
+  $('#m-save').onclick = () => {
+    if (draft.length < 3) return alert('Marque pelo menos 3 pontos.');
+    areas[alvo] = draft;
+    save();
+    mode(false);
+  };
+  $('#m-new').onclick = () => {
+    const nome = (prompt('Nome do novo bairro:') || '').replace(/[<>`\\"']/g, '').trim();
+    if (!nome) return;
+    if (bairros().some((b) => b.nome.toLowerCase() === nome.toLowerCase())) return alert('Esse bairro já existe.');
+    const z = (prompt('Zona (Norte, Sul, Leste ou Oeste):') || '').trim().toLowerCase();
+    const zona = Object.keys(COR).find((k) => k.toLowerCase() === z);
+    if (!zona) return alert('Zona inválida.');
+    const d = read();
+    d.config = { ...d.config, bairros: [...bairros(), { nome, zona }] };
+    write(d);
+    channel.postMessage({ type: 'updated' });
+    save();
+    alvo = nome;
+    mode(true);
+  };
+
+  function open() {
+    if (!window.L) return ($('#m-help').textContent = 'O mapa não carregou. Confira a internet.');
+    if (!map) {
+      map = L.map('m-map').setView([-0.058, -51.19], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+      map.on('click', (e) => { if (draft) { draft.push({ lat: e.latlng.lat, lng: e.latlng.lng }); draw(); } });
+      mode(false);
+    }
+    setTimeout(() => { map.invalidateSize(); draw(); }, 150);
+  }
+  const go = window.switchTab;
+  window.switchTab = (t) => { go(t); if (t === 'mapa') open(); };
+
+  F.onSnapshot(ref, (s) => {
+    const data = s.data();
+    areas = data?.areas || {};
+    if (data && me.admin) {
+      sent = JSON.stringify(data.bairros);
+      const d = read();
+      d.config = { ...d.config, bairros: data.bairros };
+      write(d);
+      channel.postMessage({ type: 'updated' });
+    }
+    loaded = true;
+    draw();
+  }, () => {});
+
+  channel.addEventListener('message', () => {
+    if (loaded && me.admin && sent && JSON.stringify(bairros()) !== sent) save();
+    draw();
+  });
 }
 </script>
 </body>
