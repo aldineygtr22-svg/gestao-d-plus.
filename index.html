@@ -1834,6 +1834,8 @@ const say = (t) => (gate.querySelector('p').textContent = t);
 const app = initializeApp(firebaseConfig);
 const auth = A.getAuth(app);
 const db = F.getFirestore(app);
+const mid = new URLSearchParams(location.search).get('m');
+if (mid) { motorista(mid); await new Promise(() => {}); }
 gate.onsubmit = (e) => {
   e.preventDefault();
   say('');
@@ -1919,6 +1921,7 @@ function enter(local) {
   $('#login-master-password').value = cfg.adminPassword || 'admin123';
   $('#login-form').requestSubmit();
   mapa();
+  if (me.admin) logistica();
   $('#sync-label').textContent = 'Nuvem ativa';
   if (!me.admin) {
     $('[data-tab="seguranca"]').hidden = true;
@@ -1937,11 +1940,140 @@ function enter(local) {
     push();
   }
 }
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// ===== Logística =====
+function logistica() {
+  const tab = document.createElement('section');
+  tab.id = 'tab-logistica';
+  tab.className = 'tab-view hidden space-y-3';
+  const f = 'w-full px-3 py-2 rounded-xl border border-line bg-surface text-sm';
+  tab.innerHTML = `<form id="g-form" class="space-y-2">
+      <input name="nome" required placeholder="Nome do motorista" class="${f}">
+      <input name="placa" required placeholder="Placa" class="${f}">
+      <input name="modelo" required placeholder="Modelo do carro" class="${f}">
+      <button class="w-full py-2 rounded-xl bg-forest-800 text-white text-sm font-semibold">Cadastrar motorista</button>
+    </form>
+    <div id="g-map" style="height:55vh;z-index:1" class="rounded-2xl border border-line"></div>
+    <div id="g-list" class="space-y-2"></div>`;
+  document.querySelector('main').append(tab);
+  const nav = document.createElement('button');
+  nav.dataset.tab = 'logistica';
+  nav.className = 'nav-btn w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600';
+  nav.innerHTML = '<i class="ph ph-car text-lg"></i><span>Logística</span>';
+  nav.onclick = () => window.switchTab('logistica');
+  $('#sidebar nav').append(nav);
+
+  let list = [], map, layer, fitted = false;
+  const col = F.collection(db, 'motoristas');
+  const link = (id) => `${location.origin}${location.pathname}?m=${id}`;
+  const when = (m) => !m.em ? 'sem sinal ainda' : `há ${Math.max(0, Math.round((Date.now() - m.em) / 60000))} min`;
+  const online = (m) => m.ativo && Date.now() - m.em < 120000;
+
+  function draw() {
+    $('#g-list').innerHTML = list.map((m) => `<div class="p-3 rounded-xl border border-line bg-surface text-xs space-y-2">
+      <p><b>${esc(m.nome)}</b> · ${esc(m.placa)} · ${esc(m.modelo)}<br>${online(m) ? '🟢 Ao vivo' : '⚪ Parado'} · ${when(m)}</p>
+      <button data-copy="${m.id}" class="px-3 py-1.5 rounded-lg border border-line font-semibold">Enviar link</button>
+      <button data-del="${m.id}" class="px-3 py-1.5 rounded-lg border border-line text-red-600">Excluir</button></div>`).join('');
+    if (!map) return;
+    layer.clearLayers();
+    const points = [];
+    list.filter((m) => m.lat).forEach((m) => {
+      points.push([m.lat, m.lng]);
+      L.circleMarker([m.lat, m.lng], { radius: 9, color: '#fff', fillOpacity: 1, fillColor: online(m) ? '#16A34A' : '#94A3B8' })
+        .bindTooltip(esc(m.nome), { permanent: true, direction: 'top' })
+        .bindPopup(`<b>${esc(m.nome)}</b><br>${esc(m.modelo)} · ${esc(m.placa)}<br>${when(m)}`)
+        .addTo(layer);
+    });
+    if (points.length && !fitted) { map.fitBounds(points, { maxZoom: 15 }); fitted = true; }
+  }
+
+  $('#g-form').onsubmit = (e) => {
+    e.preventDefault();
+    const form = e.target;
+    const id = [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
+    F.setDoc(F.doc(db, 'motoristas', id), { nome: form.nome.value.trim(), placa: form.placa.value.trim().toUpperCase(), modelo: form.modelo.value.trim(), ativo: false })
+      .catch(() => alert('Não foi salvo. Publique as regras novas.'));
+    form.reset();
+  };
+  $('#g-list').onclick = async (e) => {
+    const { copy, del } = e.target.dataset;
+    if (del && confirm('Excluir este motorista?')) F.deleteDoc(F.doc(db, 'motoristas', del));
+    if (!copy) return;
+    const text = `Abra no Chrome para compartilhar sua localização: ${link(copy)}`;
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else prompt('Copie o link:', text);
+  };
+  F.onSnapshot(col, (s) => { list = s.docs.map((d) => ({ ...d.data(), id: d.id })); draw(); }, () => {});
+  setInterval(draw, 30000);
+
+  const go = window.switchTab;
+  window.switchTab = (t) => {
+    go(t);
+    if (t !== 'logistica') return;
+    $('#header-title').textContent = 'Logística';
+    if (!window.L) return;
+    if (!map) {
+      map = L.map('g-map').setView([-0.058, -51.19], 13);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+      layer = L.layerGroup().addTo(map);
+    }
+    setTimeout(() => { map.invalidateSize(); draw(); }, 150);
+  };
+}
+
+// ===== Página do motorista (link sem login) =====
+async function motorista(id) {
+  gate.remove();
+  const page = document.createElement('div');
+  page.style.cssText = 'position:fixed;inset:0;z-index:100;background:#fff;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:24px;text-align:center';
+  page.innerHTML = '<h1 style="font-size:22px;font-weight:800">Gestão D+ · Logística</h1><p id="d-info">Carregando…</p><button id="d-btn" hidden style="padding:16px;border-radius:12px;background:#14532D;color:#fff;font-weight:700"></button><p id="d-status"></p><p style="font-size:12px;color:#64748B">Sua localização é enviada ao administrador só enquanto esta página estiver aberta e a tela ligada. Você pode parar quando quiser.</p>';
+  document.body.append(page);
+  const ref = F.doc(db, 'motoristas', id);
+  const info = $('#d-info'), btn = $('#d-btn'), status = $('#d-status');
+  const snap = await F.getDoc(ref).catch(() => null);
+  if (!snap?.exists()) return (info.textContent = 'Link inválido ou sem internet.');
+  const m = snap.data();
+  info.textContent = `${m.nome} · ${m.modelo} · ${m.placa}`;
+  let watch = null, timer, pos, lock, last = 0;
+  const send = async (force) => {
+    if (!pos || (!force && Date.now() - last < 20000)) return;
+    last = Date.now();
+    try {
+      await F.updateDoc(ref, { lat: pos.latitude, lng: pos.longitude, em: Date.now(), ativo: true });
+      status.textContent = `✅ Localização enviada às ${new Date().toLocaleTimeString('pt-BR')}`;
+    } catch (_) { status.textContent = 'Falha ao enviar. Confira a internet.'; }
+  };
+  const awake = async () => { try { lock = await navigator.wakeLock.request('screen'); } catch (_) {} };
+  const stop = () => {
+    navigator.geolocation.clearWatch(watch);
+    clearInterval(timer);
+    lock?.release();
+    watch = pos = null;
+    last = 0;
+    btn.textContent = 'Compartilhar minha localização';
+  };
+  btn.hidden = false;
+  btn.textContent = 'Compartilhar minha localização';
+  btn.onclick = () => {
+    if (watch !== null) {
+      stop();
+      status.textContent = 'Compartilhamento parado.';
+      return F.updateDoc(ref, { ativo: false });
+    }
+    btn.textContent = 'Parar de compartilhar';
+    status.textContent = 'Procurando o GPS…';
+    watch = navigator.geolocation.watchPosition((p) => { pos = p.coords; send(); },
+      () => { stop(); status.textContent = 'Permita o acesso à localização e tente de novo.'; },
+      { enableHighAccuracy: true });
+    timer = setInterval(() => send(true), 30000);
+    awake();
+  };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && watch !== null) { awake(); send(true); } });
+}
 // ===== Mapa por zonas =====
 function mapa() {
   const COR = { Norte: '#2563EB', Sul: '#DC2626', Leste: '#16A34A', Oeste: '#D97706' };
   const POS = { 'Central':[-0.058,-51.182],'Comercial':[-0.055,-51.177],'Hospitalidade':[-0.050,-51.188],'Elesbão':[-0.053,-51.196],'Fonte Nova':[-0.062,-51.186],'Paraíso':[-0.065,-51.179],'Fé em Deus':[-0.067,-51.194],'Remédios':[-0.071,-51.201],'Nova Brasília':[-0.046,-51.204],'Provedor':[-0.042,-51.213],'Novo Horizonte':[-0.055,-51.214],'Vila Amazonas':[-0.048,-51.163],'Daniel':[-0.073,-51.214],'Fortaleza':[-0.078,-51.224],'Distrito Industrial':[-0.039,-51.228],'Ilha de Santana':[-0.089,-51.176] };
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const ref = F.doc(db, 'config', 'mapa');
   let areas = {}, draft = null, alvo = '', loaded = false, sent = '';
   const bairros = () => read().config?.bairros || Object.keys(POS).map((nome) => ({ nome, zona: 'Norte' }));
@@ -1957,6 +2089,7 @@ function mapa() {
     <div id="m-tools" class="flex flex-wrap gap-2">
       <select id="m-sel" class="${btn}"></select>
       <button id="m-draw" class="${btn}">Delimitar</button>
+      <button id="m-del" class="${btn} text-red-600">Apagar limite</button>
       <button id="m-new" class="${btn}">+ Novo bairro</button>
       <button id="m-undo" class="${btn}" hidden>Desfazer ponto</button>
       <button id="m-save" class="${btn}" hidden>Salvar limite</button>
@@ -1971,7 +2104,7 @@ function mapa() {
   function draw() {
     if (!map) return;
     layer.clearLayers();
-    const { liderancas = [] } = read();
+    const { liderancas = [], liderados = [] } = read();
     const list = bairros();
     const cur = $('#m-sel').value;
     $('#m-sel').innerHTML = list.map((b) => `<option ${b.nome === cur ? 'selected' : ''}>${esc(b.nome)}</option>`).join('');
@@ -1979,13 +2112,15 @@ function mapa() {
       const color = COR[b.zona] || '#475569';
       const lids = liderancas.filter((l) => l.bairro === b.nome);
       const pts = areas[b.nome];
-      const html = `<b>${esc(b.nome)}</b> · Zona ${esc(b.zona)}<br>` + (lids.map((l) => `• ${esc(l.nome)}`).join('<br>') || 'Sem lideranças');
+      const total = (l) => liderados.filter((d) => d.liderancaId === l.id).length;
+      const html = `<b>${esc(b.nome)}</b> · Zona ${esc(b.zona)}<br>` + (lids.map((l) => `• ${esc(l.nome)}: <b>${total(l)}</b> liderados`).join('<br>') || 'Sem lideranças') +
+        `<br><b>Total: ${lids.length} lideranças, ${lids.reduce((n, l) => n + total(l), 0)} liderados</b>`;
       let shape;
       if (pts) shape = L.polygon(pts, { color, fillOpacity: 0.25, interactive: !draft });
       else if (POS[b.nome] && !draft) shape = L.circleMarker(POS[b.nome], { color, radius: 7, fillOpacity: 0.8 });
       if (!shape) return;
       if (!draft) {
-        shape.bindPopup(html);
+        shape.bindPopup(html, { maxHeight: 250 });
         if (lids.length) shape.bindTooltip(`${esc(b.nome)}: ${lids.length}`, { permanent: true, direction: 'top' });
       }
       shape.addTo(layer);
@@ -1999,7 +2134,7 @@ function mapa() {
   function mode(on) {
     draft = on ? [] : null;
     ['#m-undo', '#m-save', '#m-cancel'].forEach((i) => ($(i).hidden = !on));
-    ['#m-sel', '#m-draw', '#m-new'].forEach((i) => ($(i).hidden = on));
+    ['#m-sel', '#m-draw', '#m-del', '#m-new'].forEach((i) => ($(i).hidden = on));
     $('#m-help').textContent = on ? `Toque no mapa nos cantos de ${alvo}, em ordem. Mínimo de 3 pontos.` : 'Toque em um bairro para ver as lideranças.';
     draw();
   }
@@ -2011,6 +2146,14 @@ function mapa() {
   };
 
   $('#m-draw').onclick = () => { alvo = $('#m-sel').value; mode(true); };
+  $('#m-del').onclick = () => {
+    const nome = $('#m-sel').value;
+    if (!areas[nome]) return alert('Esse bairro não tem limite desenhado.');
+    if (!confirm(`Apagar o limite de ${nome}?`)) return;
+    delete areas[nome];
+    save();
+    draw();
+  };
   $('#m-undo').onclick = () => { draft.pop(); draw(); };
   $('#m-cancel').onclick = () => mode(false);
   $('#m-save').onclick = () => {
