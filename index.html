@@ -2212,5 +2212,77 @@ function mapa() {
   });
 }
 </script>
+<style>
+  #app-shell { flex-direction: column; }
+  #sidebar { position: sticky !important; top: 0; width: 100% !important; height: auto !important; transform: none !important; border-right: 0; border-bottom: 1px solid #DCE5E0; overflow: visible !important; }
+  #sidebar > div:first-child, #sidebar-backdrop, header button[onclick="toggleSidebar(true)"] { display: none !important; }
+  #sidebar nav, #sidebar > div:last-child { display: flex; flex: none; gap: 6px; overflow-x: auto; padding: 6px 10px; margin: 0; }
+  #sidebar nav > *, #sidebar > div:last-child > * { width: auto !important; flex: none; white-space: nowrap; margin: 0 !important; }
+  #sidebar .nav-btn { border-radius: 999px; transition: all .2s; }
+  #sidebar .nav-btn.bg-forest-50 { background: #14532D !important; color: #fff !important; }
+  header { position: static !important; }
+  .tab-view:not(.hidden) { animation: entra .3s ease; }
+  @keyframes entra { from { opacity: 0; transform: translateY(8px); } }
+  #p-lids button { display: block; width: 100%; text-align: left; padding: 10px; border-radius: 12px; border: 1px solid #DCE5E0; background: #fff; margin-bottom: 6px; font-size: 13px; font-weight: 600; transition: all .2s; overflow-wrap: anywhere; }
+  #p-lids button.on { background: #14532D; color: #fff; transform: translateX(3px); }
+  .p-card { border: 1px solid #DCE5E0; border-radius: 12px; background: #fff; padding: 10px; margin-bottom: 6px; font-size: 12px; overflow-wrap: anywhere; animation: entra .25s ease; }
+  .p-act { border: 1px solid #DCE5E0; border-radius: 8px; padding: 4px 8px; font-weight: 600; margin: 6px 4px 0 0; }
+</style>
+<script>
+window.addEventListener('load', () => {
+  const tab = document.getElementById('tab-liderancas');
+  const old = document.createElement('div');
+  old.hidden = true;
+  old.append(...tab.children);
+  const box = document.createElement('div');
+  box.innerHTML = `<div style="display:flex;gap:8px;margin-bottom:8px">
+      <input id="p-busca" placeholder="Buscar liderança..." class="px-3 py-2 rounded-xl border border-line text-sm" style="flex:1;min-width:0">
+      <button id="p-nova" class="px-3 py-2 rounded-xl bg-forest-800 text-white text-xs font-semibold">+ Liderança</button>
+    </div>
+    <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;align-items:start">
+      <div id="p-lids"></div><div id="p-det"></div>
+    </div>`;
+  tab.append(old, box);
+  const $ = (s) => box.querySelector(s);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  let sel = null;
+  const tel = (t) => {
+    const d = String(t || '').replace(/\D/g, '');
+    return d ? `<a href="https://wa.me/55${d}" target="_blank" style="text-decoration:underline">${esc(t)}</a>` : '-';
+  };
+  const card = (p, extra) => `<div class="p-card"><b>${esc(p.nome)}</b><br>Contato: ${tel(p.telefone)}<br>Zona: ${esc(p.zonaEleitoral)} · Seção: ${esc(p.secao)}<br>${extra}</div>`;
+  function draw() {
+    let d = {};
+    try { d = JSON.parse(localStorage.getItem('gestao_d_plus_santana_v2')) || {}; } catch (_) {}
+    const { liderancas = [], liderados = [] } = d;
+    const q = $('#p-busca').value.toLowerCase();
+    const list = liderancas.filter((l) => l.nome.toLowerCase().includes(q)).sort((a, b) => a.nome.localeCompare(b.nome));
+    if (!list.some((l) => l.id === sel)) sel = list[0]?.id;
+    const meus = (id) => liderados.filter((x) => x.liderancaId === id);
+    $('#p-lids').innerHTML = list.map((l) => `<button data-id="${esc(l.id)}" class="${l.id === sel ? 'on' : ''}">${esc(l.nome)}<br><small>${esc(l.bairro)} · ${meus(l.id).length}</small></button>`).join('') || '<p class="text-xs">Nenhuma liderança.</p>';
+    const l = list.find((x) => x.id === sel);
+    const act = (fn, label) => `<button class="p-act" data-fn="${fn}">${label}</button>`;
+    $('#p-det').innerHTML = !l ? '' : card(l, act('lid', 'Editar') + act('dlid', 'Excluir') + act('novo', '+ Liderado')) +
+      `<p class="text-xs font-bold" style="margin:8px 0">Liderados (${meus(l.id).length})</p>` +
+      meus(l.id).map((x) => card(x, `<span data-x="${esc(x.id)}">${act('ldo', 'Editar')}${act('dldo', 'Excluir')}</span>`)).join('');
+  }
+  $('#p-busca').oninput = draw;
+  $('#p-nova').onclick = () => window.openLiderancaModal();
+  $('#p-lids').onclick = (e) => { const b = e.target.closest('button'); if (b) { sel = b.dataset.id; draw(); } };
+  $('#p-det').onclick = (e) => {
+    const fn = e.target.dataset.fn;
+    const x = e.target.closest('[data-x]')?.dataset.x;
+    if (fn === 'lid') window.openLiderancaModal(null, null, sel);
+    if (fn === 'dlid') window.confirmDeleteLid(sel);
+    if (fn === 'novo') window.openLideradoModal(sel);
+    if (fn === 'ldo') window.openLideradoModal(null, x);
+    if (fn === 'dldo') window.confirmDeleteLdo(x);
+  };
+  new BroadcastChannel('gestao_d_plus_sync').onmessage = draw;
+  document.querySelector('[data-tab="liderancas"]').addEventListener('click', draw);
+  draw();
+  window.switchTab('liderancas');
+});
+</script>
 </body>
 </html>
