@@ -171,7 +171,7 @@
                     <button onclick="switchTab('seguranca')" class="text-forest-800 hover:underline font-semibold">Senha</button>
                 </div>
                 <button onclick="exportPdfReport()" class="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-forest-800 hover:bg-forest-900 text-white text-xs font-semibold transition">
-                    <i class="ph ph-file-pdf text-base"></i><span>Baixar PDF</span>
+                    <i class="ph ph-file-pdf text-base"></i><span>Relatório geral</span>
                 </button>
                 <button onclick="logout()" class="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-line text-slate-600 hover:bg-canvas text-xs font-medium transition">
                     <i class="ph ph-sign-out"></i><span>Sair</span>
@@ -1836,6 +1836,8 @@ const auth = A.getAuth(app);
 const db = F.getFirestore(app);
 const mid = new URLSearchParams(location.search).get('m');
 if (mid) { motorista(mid); await new Promise(() => {}); }
+const cid = new URLSearchParams(location.search).get('l');
+if (cid) { convite(cid); await new Promise(() => {}); }
 gate.onsubmit = (e) => {
   e.preventDefault();
   say('');
@@ -2070,6 +2072,58 @@ async function motorista(id) {
   };
   document.addEventListener('visibilitychange', () => { if (!document.hidden && watch !== null) { awake(); send(true); } });
 }
+// ===== Link de cadastro da liderança =====
+window.linkLider = async (id) => {
+  const l = read().liderancas.find((x) => x.id === id);
+  if (!l) return;
+  try {
+    const col = F.collection(db, 'convites');
+    const s = await F.getDocs(F.query(col, F.where('bairro', '==', l.bairro), F.where('liderancaId', '==', id)));
+    let token = s.docs[0]?.id;
+    if (!token) {
+      token = [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
+      await F.setDoc(F.doc(db, 'convites', token), { liderancaId: id, bairro: l.bairro, nome: l.nome });
+    }
+    const text = `${l.nome}, cadastre seus liderados aqui: ${location.origin}${location.pathname}?l=${token}`;
+    if (navigator.share) navigator.share({ text }).catch(() => prompt('Copie o link:', text));
+    else prompt('Copie o link:', text);
+  } catch (_) { alert('Não foi possível gerar o link. Publique as regras novas.'); }
+};
+
+async function convite(token) {
+  gate.remove();
+  const page = document.createElement('div');
+  page.style.cssText = 'position:fixed;inset:0;z-index:100;background:#fff;overflow:auto;padding:24px';
+  const inp = (n, p, extra = '') => `<input name="${n}" placeholder="${p}" required ${extra} style="display:block;width:100%;margin:8px 0;padding:12px;border:1px solid #DCE5E0;border-radius:12px">`;
+  page.innerHTML = `<h1 style="font-size:20px;font-weight:800">Gestão D+ · Cadastro</h1><p id="c-info">Carregando…</p>
+    <form id="c-form" hidden>${inp('nome', 'Nome completo', 'maxlength="80"')}${inp('telefone', 'Telefone com DDD', 'inputmode="tel"')}${inp('titulo', 'Título de eleitor (só números)', 'inputmode="numeric"')}${inp('zona', 'Zona eleitoral', 'inputmode="numeric"')}${inp('secao', 'Seção', 'inputmode="numeric"')}
+    <label style="display:flex;gap:8px;font-size:13px;margin:12px 0"><input type="checkbox" required> A pessoa cadastrada autorizou o registro destes dados para a organização política.</label>
+    <button style="width:100%;padding:14px;border-radius:12px;background:#14532D;color:#fff;font-weight:700">Cadastrar</button></form><p id="c-status" style="margin-top:12px"></p>`;
+  document.body.append(page);
+  const info = $('#c-info'), form = $('#c-form'), status = $('#c-status');
+  const snap = await F.getDoc(F.doc(db, 'convites', token)).catch(() => null);
+  if (!snap?.exists()) return (info.textContent = 'Link inválido, desativado ou sem internet.');
+  const c = snap.data();
+  info.textContent = `Liderança: ${c.nome} · ${c.bairro}`;
+  form.hidden = false;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = (n) => form.elements[n].value.trim();
+    const titulo = digits(v('titulo'));
+    if (titulo.length < 10 || titulo.length > 12) return (status.textContent = 'Confira o título: são 12 números.');
+    const nome = v('nome').replace(/[<>`\\"']/g, '’');
+    const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const batch = F.writeBatch(db);
+    batch.set(F.doc(db, 'liderados', id), { id, liderancaId: c.liderancaId, bairro: c.bairro, convite: token, nome, telefone: v('telefone'), titulo, zonaEleitoral: digits(v('zona')), secao: digits(v('secao')) });
+    batch.set(F.doc(db, 'titulos', titulo), { bairro: c.bairro, convite: token });
+    status.textContent = 'Enviando…';
+    try {
+      await batch.commit();
+      form.reset();
+      status.textContent = `✅ ${nome} cadastrado. Pode cadastrar outra pessoa.`;
+    } catch (_) { status.textContent = 'Não foi salvo. Esse título pode já estar cadastrado, ou algum campo está incorreto.'; }
+  };
+}
 // ===== Mapa por zonas =====
 function mapa() {
   const COR = { Norte: '#2563EB', Sul: '#DC2626', Leste: '#16A34A', Oeste: '#D97706' };
@@ -2262,7 +2316,7 @@ window.addEventListener('load', () => {
     $('#p-lids').innerHTML = list.map((l) => `<button data-id="${esc(l.id)}" class="${l.id === sel ? 'on' : ''}">${esc(l.nome)}<br><small>${esc(l.bairro)} · ${meus(l.id).length}</small></button>`).join('') || '<p class="text-xs">Nenhuma liderança.</p>';
     const l = list.find((x) => x.id === sel);
     const act = (fn, label) => `<button class="p-act" data-fn="${fn}">${label}</button>`;
-    $('#p-det').innerHTML = !l ? '' : card(l, act('lid', 'Editar') + act('dlid', 'Excluir') + act('novo', '+ Liderado')) +
+    $('#p-det').innerHTML = !l ? '' : card(l, act('lid', 'Editar') + act('dlid', 'Excluir') + act('novo', '+ Liderado') + act('link', 'Enviar link de cadastro') + act('pdf', 'Relatório desta liderança')) +
       `<p class="text-xs font-bold" style="margin:8px 0">Liderados (${meus(l.id).length})</p>` +
       meus(l.id).map((x) => card(x, `<span data-x="${esc(x.id)}">${act('ldo', 'Editar')}${act('dldo', 'Excluir')}</span>`)).join('');
   }
@@ -2274,9 +2328,45 @@ window.addEventListener('load', () => {
     const x = e.target.closest('[data-x]')?.dataset.x;
     if (fn === 'lid') window.openLiderancaModal(null, null, sel);
     if (fn === 'dlid') window.confirmDeleteLid(sel);
+    if (fn === 'pdf') window.exportPdfReport(sel);
+    if (fn === 'link') window.linkLider(sel);
     if (fn === 'novo') window.openLideradoModal(sel);
     if (fn === 'ldo') window.openLideradoModal(null, x);
     if (fn === 'dldo') window.confirmDeleteLdo(x);
+  };
+  // Relatório em PDF: uma liderança (com id) ou geral (sem id)
+  window.exportPdfReport = (id) => {
+    if (!window.jspdf) return alert('O gerador de PDF não carregou. Confira a internet.');
+    const d = JSON.parse(localStorage.getItem('gestao_d_plus_santana_v2') || '{}');
+    const { liderancas = [], liderados = [] } = d;
+    const list = liderancas.filter((l) => !id || l.id === id)
+      .sort((a, b) => a.bairro.localeCompare(b.bairro) || a.nome.localeCompare(b.nome));
+    if (!list.length) return alert('Nenhuma liderança para o relatório.');
+    const meus = (l) => liderados.filter((x) => x.liderancaId === l.id).sort((a, b) => a.nome.localeCompare(b.nome));
+    const doc = new window.jspdf.jsPDF();
+    doc.setFontSize(14);
+    doc.text(id ? 'Gestão D+ · Relatório por Liderança' : 'Gestão D+ · Relatório Geral', 14, 16);
+    doc.setFontSize(9);
+    const total = list.reduce((n, l) => n + meus(l).length, 0);
+    doc.text(`Emitido em ${new Date().toLocaleString('pt-BR')} · Lideranças: ${list.length} · Liderados: ${total}`, 14, 22);
+    let y = 30;
+    list.forEach((l) => {
+      if (y > 250) { doc.addPage(); y = 16; }
+      doc.setFontSize(11);
+      doc.text(`${l.nome} · ${l.bairro}`, 14, y);
+      doc.setFontSize(9);
+      doc.text(`Contato: ${l.telefone} · Zona: ${l.zonaEleitoral} · Seção: ${l.secao} · Liderados: ${meus(l).length}`, 14, y + 5);
+      doc.autoTable({
+        startY: y + 8,
+        head: [['#', 'Nome', 'Contato', 'Título', 'Zona', 'Seção']],
+        body: meus(l).map((x, i) => [i + 1, x.nome, x.telefone, x.titulo, x.zonaEleitoral, x.secao]),
+        styles: { fontSize: 8 },
+        headStyles: { fillColor: [20, 83, 45] }
+      });
+      y = doc.lastAutoTable.finalY + 10;
+    });
+    const nome = id ? list[0].nome.normalize('NFD').replace(/[^a-zA-Z0-9]+/g, '-') : 'geral';
+    doc.save(`relatorio-${nome}.pdf`);
   };
   new BroadcastChannel('gestao_d_plus_sync').onmessage = draw;
   document.querySelector('[data-tab="liderancas"]').addEventListener('click', draw);
